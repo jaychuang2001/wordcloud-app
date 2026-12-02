@@ -103,16 +103,69 @@ function ScreenPage() {
   const idleTimerRef = useRef<number | null>(null);
 
   const [data, setData] = useState<TopicData>(EMPTY_DATA);
-  const [mask, setMask] = useState<MaskSource>(null);
-  const [paletteId, setPaletteId] = useState("grey-wall");
-  const [rotate, setRotate] = useState(true);
+  // Colour, tilt and mask are remembered in this browser so they survive the
+  // page being reloaded (e.g. when the rotation page switches between topics).
+  const [mask, setMask] = useState<MaskSource>(() => {
+    try {
+      const d = window.localStorage.getItem(`wc:mask:${topicId}`);
+      return d ? { dataUrl: d } : null;
+    } catch {
+      return null;
+    }
+  });
+  const [paletteId, setPaletteId] = useState(() => {
+    try {
+      return window.localStorage.getItem("wc:palette") || "grey-wall";
+    } catch {
+      return "grey-wall";
+    }
+  });
+  const [rotate, setRotate] = useState(() => {
+    try {
+      return window.localStorage.getItem("wc:rotate") !== "0";
+    } catch {
+      return true;
+    }
+  });
+  useEffect(() => {
+    try {
+      window.localStorage.setItem("wc:palette", paletteId);
+      window.localStorage.setItem("wc:rotate", rotate ? "1" : "0");
+    } catch {
+      /* ignore */
+    }
+  }, [paletteId, rotate]);
+  useEffect(() => {
+    try {
+      if (mask) window.localStorage.setItem(`wc:mask:${topicId}`, mask.dataUrl);
+      else window.localStorage.removeItem(`wc:mask:${topicId}`);
+    } catch {
+      /* mask too large to remember — still works for this session */
+    }
+  }, [mask, topicId]);
   // Style currently shown. Starts from the host's default for this topic, and
   // once switched here it is remembered per room/topic in this browser.
   const [viewMode, setViewMode] = useState<TopicMode | null>(null);
   const [showMaskPreview, setShowMaskPreview] = useState(false);
-  // Opened inside the rotation page: no on-screen controls.
+  // Opened inside the rotation page: tell it when someone is using the controls.
   const [embedded] = useState(() => new URLSearchParams(window.location.search).get("embed") === "1");
-  const [panel, setPanel] = useState(() => !new URLSearchParams(window.location.search).get("embed"));
+  const [panel, setPanel] = useState(true);
+  useEffect(() => {
+    if (!embedded) return;
+    let last = 0;
+    const ping = () => {
+      const now = Date.now();
+      if (now - last < 500) return;
+      last = now;
+      window.parent.postMessage({ type: "wc-activity" }, window.location.origin);
+    };
+    window.addEventListener("pointermove", ping);
+    window.addEventListener("pointerdown", ping);
+    return () => {
+      window.removeEventListener("pointermove", ping);
+      window.removeEventListener("pointerdown", ping);
+    };
+  }, [embedded]);
   const [controlsVisible, setControlsVisible] = useState(true);
   const [fullscreen, setFullscreen] = useState(false);
   const [origin, setOrigin] = useState("");
@@ -394,7 +447,7 @@ function ScreenPage() {
         </div>
       ) : null}
 
-      {!fullscreen && !embedded ? (
+      {!fullscreen ? (
         <Button
           type="button"
           variant="secondary"
@@ -455,7 +508,7 @@ function ScreenPage() {
           ) : null}
           <ScreenButton label="匯出 Excel" onClick={() => void downloadXlsx(topicName, data)} icon={<Download />} />
           <ScreenButton label="匯入歷史 Excel" onClick={() => fileRef.current?.click()} icon={<Upload />} />
-          <ScreenButton label="進入全螢幕" onClick={toggleFullscreen} icon={<Maximize />} />
+          {embedded ? null : <ScreenButton label="進入全螢幕" onClick={toggleFullscreen} icon={<Maximize />} />}
           <ScreenButton label="清空資料" onClick={clearAll} icon={<Trash2 />} danger />
         </div>
       ) : null}

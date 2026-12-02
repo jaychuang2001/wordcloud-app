@@ -64,6 +64,7 @@ function RotatePage() {
 
   const [barVisible, setBarVisible] = useState(true);
   const barTimer = useRef<number | null>(null);
+  const lastActivity = useRef(0);
   const [fullscreen, setFullscreen] = useState(false);
 
   useEffect(() => {
@@ -163,9 +164,22 @@ function RotatePage() {
 
   useEffect(() => {
     if (!started || paused || playlist.length < 2) return;
-    const timer = window.setInterval(() => void advanceRef.current(false), sec * 1000);
+    const timer = window.setInterval(() => {
+      // Someone is using the controls: don't switch topics under their hands.
+      if (Date.now() - lastActivity.current < 8000) return;
+      void advanceRef.current(false);
+    }, sec * 1000);
     return () => window.clearInterval(timer);
   }, [started, paused, playlist.length, sec]);
+
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      if (e.origin === window.location.origin && e.data?.type === "wc-activity") poke();
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     const onChange = () => setFullscreen(Boolean(document.fullscreenElement));
@@ -174,6 +188,7 @@ function RotatePage() {
   }, []);
 
   function poke() {
+    lastActivity.current = Date.now();
     setBarVisible(true);
     if (barTimer.current) window.clearTimeout(barTimer.current);
     barTimer.current = window.setTimeout(() => setBarVisible(false), 3000);
@@ -352,10 +367,9 @@ function RotatePage() {
         </div>
       ) : null}
 
-      <div className="absolute inset-x-0 bottom-0 z-30 h-20" onMouseMove={poke} onTouchStart={poke} />
       <div
         className={
-          "absolute bottom-5 left-1/2 z-40 flex -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-2xl border border-white/15 bg-black/70 px-3 py-2 backdrop-blur transition-opacity duration-300 " +
+          "absolute left-1/2 top-4 z-40 flex -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-2xl border border-white/15 bg-black/70 px-3 py-2 backdrop-blur transition-opacity duration-300 " +
           (barVisible || paused ? "opacity-100" : "pointer-events-none opacity-0")
         }
         onMouseMove={poke}
