@@ -76,6 +76,15 @@ function ScreensPage() {
           選擇要在這台電腦的大螢幕上顯示哪一個主題。主題清單每 10 秒自動更新。
         </p>
 
+        {connected ? (
+          <a
+            href={`/rotate?s=${encodeURIComponent(sp)}`}
+            className="mt-5 block rounded-2xl border border-primary/40 bg-primary/10 p-4 text-center text-sm font-semibold text-foreground hover:bg-primary/20"
+          >
+            輪播多個主題（可選擇要輪播哪些）
+          </a>
+        ) : null}
+
         {connected === false ? (
           <p className="mt-8 rounded-2xl border border-dashed border-border p-6 text-sm text-muted-foreground">
             這台電腦還沒有連線到試算表。請回主辦方頁，複製「投放大螢幕頁」的網址再貼到這裡。

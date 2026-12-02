@@ -883,6 +883,16 @@ function HostPage() {
               }
               url={enabledCount === 0 ? "" : generalUrl}
             />
+            {enabledCount >= 2 ? (
+              <a
+                href={`${origin}/rotate${sp ? `?s=${encodeURIComponent(sp)}` : ""}`}
+                target="_blank"
+                rel="noreferrer"
+                className="block rounded-xl border border-primary/40 bg-primary/10 px-4 py-3 text-center text-sm font-semibold text-foreground hover:bg-primary/20"
+              >
+                輪播多個主題（可選擇要輪播哪些）
+              </a>
+            ) : null}
           </div>
         </section>
 

@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as HostRouteImport } from './routes/host'
 import { Route as ScreensRouteImport } from './routes/screens'
+import { Route as RotateRouteImport } from './routes/rotate'
 import { Route as JoinRouteImport } from './routes/join'
 import { Route as ScreenTopicIdRouteImport } from './routes/screen.$topicId'
 
@@ -30,6 +31,11 @@ const ScreensRoute = ScreensRouteImport.update({
   path: '/screens',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RotateRoute = RotateRouteImport.update({
+  id: '/rotate',
+  path: '/rotate',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const JoinRoute = JoinRouteImport.update({
   id: '/join',
   path: '/join',
@@ -46,6 +52,7 @@ export interface FileRoutesByFullPath {
   '/host': typeof HostRoute
   '/join': typeof JoinRoute
   '/screens': typeof ScreensRoute
+  '/rotate': typeof RotateRoute
   '/screen/$topicId': typeof ScreenTopicIdRoute
 }
 export interface FileRoutesByTo {
@@ -53,6 +60,7 @@ export interface FileRoutesByTo {
   '/host': typeof HostRoute
   '/join': typeof JoinRoute
   '/screens': typeof ScreensRoute
+  '/rotate': typeof RotateRoute
   '/screen/$topicId': typeof ScreenTopicIdRoute
 }
 export interface FileRoutesById {
@@ -61,14 +69,15 @@ export interface FileRoutesById {
   '/host': typeof HostRoute
   '/join': typeof JoinRoute
   '/screens': typeof ScreensRoute
+  '/rotate': typeof RotateRoute
   '/screen/$topicId': typeof ScreenTopicIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/host' | '/join' | '/screens' | '/screen/$topicId'
+  fullPaths: '/' | '/host' | '/join' | '/screens' | '/rotate' | '/screen/$topicId'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/host' | '/join' | '/screens' | '/screen/$topicId'
-  id: '__root__' | '/' | '/host' | '/join' | '/screens' | '/screen/$topicId'
+  to: '/' | '/host' | '/join' | '/screens' | '/rotate' | '/screen/$topicId'
+  id: '__root__' | '/' | '/host' | '/join' | '/screens' | '/rotate' | '/screen/$topicId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -76,6 +85,7 @@ export interface RootRouteChildren {
   HostRoute: typeof HostRoute
   JoinRoute: typeof JoinRoute
   ScreensRoute: typeof ScreensRoute
+  RotateRoute: typeof RotateRoute
   ScreenTopicIdRoute: typeof ScreenTopicIdRoute
 }
 
@@ -102,6 +112,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof JoinRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/rotate': {
+      id: '/rotate'
+      path: '/rotate'
+      fullPath: '/rotate'
+      preLoaderRoute: typeof RotateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/screens': {
       id: '/screens'
       path: '/screens'
@@ -124,6 +141,7 @@ const rootRouteChildren: RootRouteChildren = {
   HostRoute: HostRoute,
   JoinRoute: JoinRoute,
   ScreensRoute: ScreensRoute,
+  RotateRoute: RotateRoute,
   ScreenTopicIdRoute: ScreenTopicIdRoute,
 }
 export const routeTree = rootRouteImport

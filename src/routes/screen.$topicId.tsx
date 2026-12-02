@@ -110,7 +110,9 @@ function ScreenPage() {
   // once switched here it is remembered per room/topic in this browser.
   const [viewMode, setViewMode] = useState<TopicMode | null>(null);
   const [showMaskPreview, setShowMaskPreview] = useState(false);
-  const [panel, setPanel] = useState(true);
+  // Opened inside the rotation page: no on-screen controls.
+  const [embedded] = useState(() => new URLSearchParams(window.location.search).get("embed") === "1");
+  const [panel, setPanel] = useState(() => !new URLSearchParams(window.location.search).get("embed"));
   const [controlsVisible, setControlsVisible] = useState(true);
   const [fullscreen, setFullscreen] = useState(false);
   const [origin, setOrigin] = useState("");
@@ -392,7 +394,7 @@ function ScreenPage() {
         </div>
       ) : null}
 
-      {!fullscreen ? (
+      {!fullscreen && !embedded ? (
         <Button
           type="button"
           variant="secondary"
