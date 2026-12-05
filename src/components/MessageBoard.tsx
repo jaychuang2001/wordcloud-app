@@ -5,6 +5,8 @@ type WordRecord = { w: string; t: number };
 type MessageBoardProps = {
   records: WordRecord[];
   maxNotes?: number;
+  /** Space kept free at the bottom (e.g. for a QR code in the corner). */
+  bottomInset?: number;
 };
 
 // Classic sticky-note palette: pastel card + a matching darker ink colour so
@@ -25,7 +27,7 @@ function seeded(seed: number): number {
   return x - Math.floor(x);
 }
 
-export function MessageBoard({ records, maxNotes = 48 }: MessageBoardProps) {
+export function MessageBoard({ records, maxNotes = 48, bottomInset = 0 }: MessageBoardProps) {
   const notes = useMemo(() => {
     return records
       .slice()
@@ -45,7 +47,7 @@ export function MessageBoard({ records, maxNotes = 48 }: MessageBoardProps) {
   return (
     <div
       className="flex h-full w-full flex-wrap content-start items-start justify-center gap-4 overflow-hidden px-6 pb-8"
-      style={{ paddingTop: 190 }}
+      style={{ paddingTop: 190, paddingBottom: Math.max(32, bottomInset) }}
     >
       {notes.map((note) => {
         // Seeded only from the note's own content/timestamp (not its index in

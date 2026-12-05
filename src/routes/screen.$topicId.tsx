@@ -469,7 +469,7 @@ function ScreenPage() {
     <main className="relative h-screen w-screen overflow-hidden" style={{ background: palette.background }}>
       <div ref={wrapRef} className="absolute inset-0">
         <canvas ref={canvasRef} className={cloudMode === "board" ? "hidden" : "h-full w-full"} />
-        {cloudMode === "board" ? <MessageBoard records={data.records} /> : null}
+        {cloudMode === "board" ? <MessageBoard records={data.records} bottomInset={inboxLink ? 190 : 0} /> : null}
       </div>
 
       <div ref={titleRef} className="pointer-events-none absolute left-8 top-6 text-projection-foreground">
@@ -480,17 +480,17 @@ function ScreenPage() {
       </div>
 
       {joinLink ? (
-        <div ref={qrRef} className="absolute right-8 top-6 flex items-start gap-5 text-center text-projection-foreground">
-          {inboxLink ? (
-            <div>
-              <QrPanel url={inboxLink} size={140} />
-              <p className="mt-2 text-xs text-projection-muted">掃碼查詢我的留言</p>
-            </div>
-          ) : null}
-          <div>
-            <QrPanel url={joinLink} size={140} />
-            <p className="mt-2 text-xs text-projection-muted">掃碼加入此主題</p>
-          </div>
+        <div ref={qrRef} className="absolute right-8 top-6 text-center text-projection-foreground">
+          <QrPanel url={joinLink} size={140} />
+          <p className="mt-2 text-xs text-projection-muted">掃碼加入此主題</p>
+        </div>
+      ) : null}
+
+      {inboxLink ? (
+        // Far from the join QR (top-right) so the two are easy to tell apart and scan.
+        <div className="absolute bottom-6 right-8 z-10 text-center text-projection-foreground">
+          <QrPanel url={inboxLink} size={140} />
+          <p className="mt-2 text-xs text-projection-muted">掃碼查詢我的留言</p>
         </div>
       ) : null}
 
