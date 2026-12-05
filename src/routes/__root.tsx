@@ -115,8 +115,44 @@ function RootShell({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * After a new deployment, a page that was already open (or cached) may ask for a
+ * script file that no longer exists (404). Reload once to pick up the new version.
+ */
+function useReloadOnStaleAssets() {
+  useEffect(() => {
+    const reloadOnce = () => {
+      try {
+        const last = Number(window.sessionStorage.getItem("wc:staleReload")) || 0;
+        if (Date.now() - last < 30000) return;
+        window.sessionStorage.setItem("wc:staleReload", String(Date.now()));
+      } catch {
+        /* storage blocked: still reload once per page load below */
+      }
+      window.location.reload();
+    };
+    const onPreloadError = (e: Event) => {
+      e.preventDefault();
+      reloadOnce();
+    };
+    const onRejection = (e: PromiseRejectionEvent) => {
+      const msg = String((e.reason as Error | undefined)?.message ?? e.reason ?? "");
+      if (/dynamically imported module|Importing a module script failed|Unable to preload CSS/i.test(msg)) {
+        reloadOnce();
+      }
+    };
+    window.addEventListener("vite:preloadError", onPreloadError);
+    window.addEventListener("unhandledrejection", onRejection);
+    return () => {
+      window.removeEventListener("vite:preloadError", onPreloadError);
+      window.removeEventListener("unhandledrejection", onRejection);
+    };
+  }, []);
+}
+
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  useReloadOnStaleAssets();
 
   return (
     <QueryClientProvider client={queryClient}>

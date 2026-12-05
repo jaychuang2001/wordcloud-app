@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { QrPanel } from "@/components/QrPanel";
 import { Button } from "@/components/ui/button";
 import { useWordCloudConfig } from "@/hooks/use-wordcloud-config";
@@ -82,7 +83,9 @@ function Centered({ text }: { text: string }) {
 function ScreenRoute() {
   return (
     <ClientOnly fallback={<div className="min-h-screen bg-background" />}>
-      <ScreenPage />
+      <ErrorBoundary>
+        <ScreenPage />
+      </ErrorBoundary>
     </ClientOnly>
   );
 }

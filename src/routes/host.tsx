@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { ClientOnly } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, type InputHTMLAttributes } from "react";
 
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { QrPanel } from "@/components/QrPanel";
 import { PREFER_LOCAL_FLAG, useWordCloudConfig } from "@/hooks/use-wordcloud-config";
 import appsScriptCode from "../../apps-script/Code.gs?raw";
@@ -101,7 +102,9 @@ export const Route = createFileRoute("/host")({
 function HostRoute() {
   return (
     <ClientOnly fallback={<div className="min-h-screen bg-background" />}>
-      <HostPage />
+      <ErrorBoundary>
+        <HostPage />
+      </ErrorBoundary>
     </ClientOnly>
   );
 }
@@ -951,7 +954,7 @@ function HostPage() {
           {sp ? (
             <>
               <p className="mt-1 text-sm text-muted-foreground">
-                A 電腦用本頁管理主題；把下面兩個網址貼到其他電腦即可使用（網址已帶上試算表連線，不需再設定）。
+                A 電腦用本頁管理主題；把下面的網址貼到其他電腦即可使用（網址已帶上試算表連線，不需再設定）。
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
                 ⚠ 這些網址與 QR 會連到<strong>你的</strong>試算表，只用在你自己的活動。要把這個網站介紹給其他主辦者，請只給他首頁或 /host 網址，讓他連線自己的試算表。
@@ -988,18 +991,25 @@ function HostPage() {
                 url={inboxUrl}
               />
             ) : null}
-            {enabledCount >= 2 ? (
-              <a
-                href={`${origin}/rotate${sp ? `?s=${encodeURIComponent(sp)}` : ""}`}
-                target="_blank"
-                rel="noreferrer"
-                className="block rounded-xl border border-primary/40 bg-primary/10 px-4 py-3 text-center text-sm font-semibold text-foreground hover:bg-primary/20"
-              >
-                輪播多個主題（可選擇要輪播哪些）
-              </a>
-            ) : null}
           </div>
         </section>
+
+        {!sp && enabledCount >= 2 ? (
+          <section className="mt-8 rounded-2xl border border-border bg-card p-6">
+            <h2 className="text-lg font-bold text-foreground">輪播大螢幕</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              在同一個大螢幕上依序輪流投放多個主題，可以選擇要輪播哪些、每個主題停留幾秒。請在要投影的這台電腦開啟。
+            </p>
+            <a
+              href={`${origin}/rotate`}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-4 block rounded-xl border border-primary/40 bg-primary/10 px-4 py-3 text-center text-sm font-semibold text-foreground hover:bg-primary/20"
+            >
+              開啟輪播大螢幕
+            </a>
+          </section>
+        ) : null}
 
         <section className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {config.topics.filter((t) => isTopicEnabled(t)).map((topic) => {
