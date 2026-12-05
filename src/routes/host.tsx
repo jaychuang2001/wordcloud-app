@@ -33,7 +33,6 @@ import {
   MIN_TOPICS,
   nextTopicId,
   removeTopicData,
-  type TopicData,
   saveExtraBlocklist,
   topicDefaultMode,
   topicHasData,
