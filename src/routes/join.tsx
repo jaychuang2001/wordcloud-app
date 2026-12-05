@@ -1,7 +1,7 @@
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { RecipientPicker } from "@/components/RecipientPicker";
+import { PersonDetails, RecipientPicker } from "@/components/RecipientPicker";
 import { getAblyClient, resetAblyClient } from "@/lib/ably-client";
 import {
   fetchRemoteConfig,
@@ -299,13 +299,13 @@ function JoinPage() {
           <>
           {canAddress ? (
             <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-primary/40 bg-primary/10 px-4 py-3">
-              <div className="min-w-0 text-sm text-foreground">
-                <p className="text-xs text-muted-foreground">留言給</p>
-                <p className="truncate font-semibold">
-                  {recipient
-                    ? `${recipient.name}${[recipient.unit, recipient.group].filter(Boolean).length ? `（${[recipient.unit, recipient.group].filter(Boolean).join("・")}）` : ""}`
-                    : "所有人"}
-                </p>
+              <div className="min-w-0">
+                <p className="mb-1 text-xs text-muted-foreground">留言給</p>
+                {recipient ? (
+                  <PersonDetails person={recipient} />
+                ) : (
+                  <p className="text-sm font-semibold text-foreground">所有人</p>
+                )}
               </div>
               <button
                 type="button"

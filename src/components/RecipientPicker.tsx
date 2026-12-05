@@ -6,6 +6,30 @@ export function personLabel(p: RosterPerson) {
   return [p.unit, p.group].filter(Boolean).join("・");
 }
 
+/** 姓名 / 組別・分團 / Email (only shown for look-alikes), one labelled line each. */
+export function PersonDetails({ person }: { person: Pick<RosterPerson, "name" | "group" | "unit" | "hint"> }) {
+  return (
+    <div className="min-w-0 space-y-0.5 text-left text-sm leading-snug">
+      <p className="truncate">
+        <span className="text-muted-foreground">姓名：</span>
+        <span className="font-semibold text-foreground">{person.name}</span>
+      </p>
+      <p className="truncate text-foreground">
+        <span className="text-muted-foreground">組別：</span>
+        {person.group || "—"}
+        <span className="ml-3 text-muted-foreground">分團：</span>
+        {person.unit || "—"}
+      </p>
+      {person.hint ? (
+        <p className="truncate text-foreground">
+          <span className="text-muted-foreground">Email：</span>
+          {person.hint}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 /** Optional "who is this message for" picker, backed by the sheet's roster. */
 export function RecipientPicker({
   value,
@@ -56,12 +80,9 @@ export function RecipientPicker({
   if (value) {
     return (
       <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-primary/40 bg-primary/10 px-4 py-3">
-        <div className="min-w-0 text-sm text-foreground">
-          <p className="text-xs text-muted-foreground">{selectedLabel}</p>
-          <p className="truncate font-semibold">
-            {value.name}
-            {personLabel(value) ? `（${personLabel(value)}）` : ""}
-          </p>
+        <div className="min-w-0">
+          <p className="mb-1 text-xs text-muted-foreground">{selectedLabel}</p>
+          <PersonDetails person={value} />
         </div>
         <button
           type="button"
@@ -108,12 +129,9 @@ export function RecipientPicker({
                   onChange(p);
                   setResults([]);
                 }}
-                className="flex w-full items-center justify-between gap-3 border-b border-border/60 bg-background px-4 py-3 text-left text-sm last:border-b-0 hover:bg-secondary"
+                className="block w-full border-b border-border/60 bg-background px-4 py-3 text-left last:border-b-0 hover:bg-secondary"
               >
-                <span className="font-semibold text-foreground">{p.name}</span>
-                <span className="truncate text-xs text-muted-foreground">
-                  {[personLabel(p), p.hint].filter(Boolean).join("　")}
-                </span>
+                <PersonDetails person={p} />
               </button>
             </li>
           ))}
