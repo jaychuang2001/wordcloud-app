@@ -206,6 +206,8 @@ function HostPage() {
   );
   const screensUrl = origin && sp ? `${origin}/screens?s=${encodeURIComponent(sp)}` : "";
   const enabledCount = config.topics.filter((t) => isTopicEnabled(t)).length;
+  const inboxEnabled = config.topics.some((t) => isTopicEnabled(t) && t.allowRecipient === true);
+  const inboxUrl = origin && sp ? `${origin}/inbox?s=${encodeURIComponent(sp)}` : "";
 
   const statusText =
     status === "connected"
@@ -675,7 +677,7 @@ function HostPage() {
                   if (mode === currentMode) return;
                   if (
                     !window.confirm(
-                      `要把「${topic.name}」的預設樣式改成「${MODE_LABELS[mode]}」嗎？\n開啟中的大螢幕若沒有自己切換過樣式，重新整理後會改用新的預設。`,
+                      `要把「${topic.name}」的預設樣式改成「${MODE_LABELS[mode]}」嗎？\n大螢幕只能在同一類樣式間切換（文字雲／形狀、或留言板），要換類別只能在這裡改。開啟中的大螢幕重新整理後會改用新的預設。`,
                     )
                   )
                     return;
@@ -686,6 +688,7 @@ function HostPage() {
                   topics[i] = {
                     ...topic,
                     mode,
+                    allowRecipient: mode === "board" ? topic.allowRecipient : false,
                     maxLength: wasDefault
                       ? mode === "board"
                         ? BOARD_SUGGESTED_LENGTH
@@ -776,6 +779,25 @@ function HostPage() {
                         <span className="text-xs">尚未啟用，不會產生大螢幕連結與 QR Code</span>
                       )}
                     </div>
+
+                    {currentMode === "board" && sp ? (
+                      <label className="mt-2 flex items-start gap-2 text-sm text-muted-foreground">
+                        <input
+                          type="checkbox"
+                          checked={topic.allowRecipient === true}
+                          onChange={(e) => {
+                            const topics = config.topics.slice();
+                            topics[i] = { ...topic, allowRecipient: e.target.checked };
+                            update({ ...config, topics });
+                          }}
+                          className="mt-1 h-4 w-4 accent-[var(--color-primary)]"
+                        />
+                        <span>
+                          允許指定收件人（投稿者可選名單上的人，大螢幕不顯示；對方掃大螢幕上的 QR，用 email 查詢）。
+                          需要試算表裡有「名單」工作表。
+                        </span>
+                      </label>
+                    ) : null}
                   </div>
                 );
               })}
@@ -883,6 +905,13 @@ function HostPage() {
               }
               url={enabledCount === 0 ? "" : generalUrl}
             />
+            {inboxEnabled && inboxUrl ? (
+              <LinkRow
+                title="查詢我的留言頁（給被留言的人）"
+                hint="對方選自己的名字、輸入名單上的 email 才看得到留言。留言板大螢幕上也有這個 QR。活動結束後把試算表的「名單」工作表刪掉，就沒有人能再查詢。"
+                url={inboxUrl}
+              />
+            ) : null}
             {enabledCount >= 2 ? (
               <a
                 href={`${origin}/rotate${sp ? `?s=${encodeURIComponent(sp)}` : ""}`}

@@ -65,6 +65,9 @@ function RotatePage() {
   const [barVisible, setBarVisible] = useState(true);
   const barTimer = useRef<number | null>(null);
   const lastActivity = useRef(0);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const settingsRef = useRef(false);
+  const pausedBeforeSettings = useRef(false);
   const [fullscreen, setFullscreen] = useState(false);
 
   useEffect(() => {
@@ -174,7 +177,10 @@ function RotatePage() {
 
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
-      if (e.origin === window.location.origin && e.data?.type === "wc-activity") poke();
+      if (e.origin !== window.location.origin) return;
+      if (e.data?.type === "wc-activity") poke();
+      // A freshly loaded topic frame asks which state the panel should be in.
+      if (e.data?.type === "wc-ready" && settingsRef.current) postPanel(true);
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
@@ -221,6 +227,26 @@ function RotatePage() {
     if (document.fullscreenElement) void document.exitFullscreen();
     setStarted(false);
     setSlots([null, null]);
+  }
+
+  function postPanel(open: boolean) {
+    document.querySelectorAll("iframe").forEach((f) => {
+      f.contentWindow?.postMessage({ type: "wc-panel", open }, window.location.origin);
+    });
+  }
+
+  function toggleSettings() {
+    const open = !settingsRef.current;
+    settingsRef.current = open;
+    setSettingsOpen(open);
+    if (open) {
+      pausedBeforeSettings.current = paused;
+      setPaused(true);
+    } else {
+      setPaused(pausedBeforeSettings.current);
+    }
+    postPanel(open);
+    poke();
   }
 
   function toggleFullscreen() {
@@ -369,8 +395,8 @@ function RotatePage() {
 
       <div
         className={
-          "absolute left-1/2 top-4 z-40 flex -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-2xl border border-white/15 bg-black/70 px-3 py-2 backdrop-blur transition-opacity duration-300 " +
-          (barVisible || paused ? "opacity-100" : "pointer-events-none opacity-0")
+          "absolute bottom-5 left-1/2 z-40 flex -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-2xl border border-white/15 bg-black/70 px-3 py-2 backdrop-blur transition-opacity duration-300 " +
+          (barVisible || paused || settingsOpen ? "opacity-100" : "pointer-events-none opacity-0")
         }
         onMouseMove={poke}
       >
@@ -378,7 +404,13 @@ function RotatePage() {
           {currentName}
           {idx >= 0 ? `（${idx + 1} / ${playlist.length}）` : ""}
         </span>
-        <button className={btn} onClick={() => setPaused((v) => !v)}>
+        <button
+          className={btn + (settingsOpen ? " !bg-white !text-black" : "")}
+          onClick={toggleSettings}
+        >
+          {settingsOpen ? "完成設定" : "畫面設定"}
+        </button>
+        <button className={btn} onClick={() => setPaused((v) => !v)} disabled={settingsOpen}>
           {paused ? "繼續輪播" : "暫停輪播"}
         </button>
         <button className={btn} onClick={() => void advance(true)}>

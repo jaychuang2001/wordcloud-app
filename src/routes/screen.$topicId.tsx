@@ -19,7 +19,14 @@ import { QrPanel } from "@/components/QrPanel";
 import { Button } from "@/components/ui/button";
 import { useWordCloudConfig } from "@/hooks/use-wordcloud-config";
 import { useAbly } from "@/lib/ably-client";
-import { fetchRemoteData, getScriptUrl, replaceRemoteData, scriptParam, tenantId } from "@/lib/cloud";
+import {
+  fetchExportData,
+  fetchRemoteData,
+  getScriptUrl,
+  replaceRemoteData,
+  scriptParam,
+  tenantId,
+} from "@/lib/cloud";
 import {
   blocklistFor,
   channelName,
@@ -32,6 +39,7 @@ import {
   loadTopicData,
   mergeWords,
   normalizeWord,
+  allowedModes,
   topicDefaultMode,
   type TopicMode,
   paletteById,
@@ -149,7 +157,17 @@ function ScreenPage() {
   const [showMaskPreview, setShowMaskPreview] = useState(false);
   // Opened inside the rotation page: tell it when someone is using the controls.
   const [embedded] = useState(() => new URLSearchParams(window.location.search).get("embed") === "1");
-  const [panel, setPanel] = useState(true);
+  // In the rotation page the settings panel is opened by its 「畫面設定」 button.
+  const [panel, setPanel] = useState(() => new URLSearchParams(window.location.search).get("embed") !== "1");
+  useEffect(() => {
+    if (!embedded) return;
+    const onMessage = (e: MessageEvent) => {
+      if (e.origin === window.location.origin && e.data?.type === "wc-panel") setPanel(Boolean(e.data.open));
+    };
+    window.addEventListener("message", onMessage);
+    window.parent.postMessage({ type: "wc-ready" }, window.location.origin);
+    return () => window.removeEventListener("message", onMessage);
+  }, [embedded]);
   useEffect(() => {
     if (!embedded) return;
     let last = 0;
@@ -166,7 +184,8 @@ function ScreenPage() {
       window.removeEventListener("pointerdown", ping);
     };
   }, [embedded]);
-  const [controlsVisible, setControlsVisible] = useState(true);
+  const [controlsVisibleRaw, setControlsVisible] = useState(true);
+  const controlsVisible = embedded ? true : controlsVisibleRaw;
   const [fullscreen, setFullscreen] = useState(false);
   const [origin, setOrigin] = useState("");
   const [sheetParam, setSheetParam] = useState("");
@@ -175,7 +194,9 @@ function ScreenPage() {
   const topic = config.topics.find((t) => t.id === topicId);
   const topicName = topic?.name ?? `主題 ${topicId}`;
   const viewKey = `wc:view:${config.room}:${topicId}`;
-  const mode: TopicMode = viewMode ?? topicDefaultMode(topic);
+  // The host decides the family of styles; the screen may only switch within it.
+  const allowed = allowedModes(topic);
+  const mode: TopicMode = viewMode && allowed.includes(viewMode) ? viewMode : topicDefaultMode(topic);
   const isBoardTopic = mode === "board";
   const cloudMode: "text" | "heart" | "board" =
     mode === "board" ? "board" : mode === "shape" ? "heart" : "text";
@@ -196,6 +217,23 @@ function ScreenPage() {
           : joinUrl(origin, config.room, config.topics, topicId),
     [origin, sheetParam, config.room, config.topics, topicId],
   );
+
+  // Message boards that let people address a note get a second QR code, for
+  // recipients to look their messages up. Only possible with a connected sheet.
+  const inboxLink =
+    origin && sheetParam && topic?.allowRecipient && cloudMode === "board"
+      ? `${origin}/inbox?s=${encodeURIComponent(sheetParam)}`
+      : "";
+
+  async function exportExcel() {
+    let toExport = data;
+    if (cloud === "on" && topic?.allowRecipient) {
+      // The sheet knows who each note was for; the host's password unlocks that column.
+      const full = await fetchExportData(topicId);
+      if (full) toExport = full;
+    }
+    await downloadXlsx(topicName, toExport);
+  }
 
   const showControls = useCallback(() => {
     if (document.fullscreenElement) return;
@@ -237,7 +275,8 @@ function ScreenPage() {
   }, [ready, viewKey]);
 
   function switchMode() {
-    const order: TopicMode[] = ["cloud", "shape", "board"];
+    const order = allowed;
+    if (order.length < 2) return;
     const labels: Record<TopicMode, string> = { cloud: "文字雲", shape: "形狀", board: "留言板" };
     const next = order[(order.indexOf(mode) + 1) % order.length]!;
     if (!window.confirm(`要切換成「${labels[next]}」樣式嗎？`)) return;
@@ -441,13 +480,21 @@ function ScreenPage() {
       </div>
 
       {joinLink ? (
-        <div ref={qrRef} className="absolute right-8 top-6 text-center text-projection-foreground">
-          <QrPanel url={joinLink} size={140} />
-          <p className="mt-2 text-xs text-projection-muted">掃碼加入此主題</p>
+        <div ref={qrRef} className="absolute right-8 top-6 flex items-start gap-5 text-center text-projection-foreground">
+          {inboxLink ? (
+            <div>
+              <QrPanel url={inboxLink} size={140} />
+              <p className="mt-2 text-xs text-projection-muted">掃碼查詢我的留言</p>
+            </div>
+          ) : null}
+          <div>
+            <QrPanel url={joinLink} size={140} />
+            <p className="mt-2 text-xs text-projection-muted">掃碼加入此主題</p>
+          </div>
         </div>
       ) : null}
 
-      {!fullscreen ? (
+      {!fullscreen && !embedded ? (
         <Button
           type="button"
           variant="secondary"
@@ -465,7 +512,7 @@ function ScreenPage() {
       ) : null}
 
       {panel && !fullscreen ? (
-        <div className={`absolute bottom-6 left-1/2 z-20 flex max-w-[calc(100vw-9rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-2xl border border-projection-border bg-projection-panel p-2 text-projection-foreground shadow-2xl backdrop-blur-xl transition-all duration-300 ${controlsVisible ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-3 opacity-0"}`}>
+        <div className={`absolute ${embedded ? "bottom-24" : "bottom-6"} left-1/2 z-20 flex max-w-[calc(100vw-9rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-2xl border border-projection-border bg-projection-panel p-2 text-projection-foreground shadow-2xl backdrop-blur-xl transition-all duration-300 ${controlsVisible ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-3 opacity-0"}`}>
           {!isBoardTopic ? (
           <>
           <span className="px-2 text-xs font-bold uppercase text-projection-muted">投影配色</span>
@@ -490,11 +537,13 @@ function ScreenPage() {
           {mode === "cloud" ? (
             <ScreenButton label={rotate ? "關閉文字傾斜" : "開啟文字傾斜"} onClick={() => setRotate((v) => !v)} icon={<RotateCcw />} />
           ) : null}
+          {allowed.length > 1 ? (
           <ScreenButton
             label={`切換樣式（目前：${mode === "cloud" ? "文字雲" : mode === "shape" ? "形狀" : "留言板"}）`}
             onClick={switchMode}
             icon={mode === "cloud" ? <Type /> : mode === "shape" ? <Heart /> : <StickyNote />}
           />
+          ) : null}
           {!isBoardTopic ? (
             <>
               <ScreenButton label="上傳形狀遮罩" onClick={() => maskRef.current?.click()} icon={<ImagePlus />} />
@@ -506,7 +555,7 @@ function ScreenPage() {
               {mask ? <ScreenButton label="移除遮罩" onClick={() => setMask(null)} icon={<Trash2 />} /> : null}
             </>
           ) : null}
-          <ScreenButton label="匯出 Excel" onClick={() => void downloadXlsx(topicName, data)} icon={<Download />} />
+          <ScreenButton label="匯出 Excel" onClick={() => void exportExcel()} icon={<Download />} />
           <ScreenButton label="匯入歷史 Excel" onClick={() => fileRef.current?.click()} icon={<Upload />} />
           {embedded ? null : <ScreenButton label="進入全螢幕" onClick={toggleFullscreen} icon={<Maximize />} />}
           <ScreenButton label="清空資料" onClick={clearAll} icon={<Trash2 />} danger />

@@ -228,12 +228,13 @@ export async function submitToCloud(
   room: string,
   topicId: string,
   words: string[],
+  recipientId?: string,
 ): Promise<SubmitResult> {
   // Google can briefly refuse requests when many people submit at once, so
   // retry a few times with a growing, slightly random pause before giving up.
   let res: Reply = { ok: false, reason: "network" };
   for (let attempt = 0; attempt < 4; attempt++) {
-    res = await call({ action: "submit", room, topicId, words, ts: Date.now() }, 30000);
+    res = await call({ action: "submit", room, topicId, words, ts: Date.now(), recipientId }, 30000);
     if (res.ok || (res.reason !== "network" && res.reason !== "error")) break;
     await sleep(700 * (attempt + 1) + Math.random() * 600);
   }
@@ -251,10 +252,61 @@ export async function submitToCloud(
       return { kind: "rejected", message: "主辦方尚未完成設定，請稍後再試" };
     case "empty":
       return { kind: "rejected", message: "請至少輸入一個詞彙" };
+    case "recipient_not_allowed":
+    case "recipient_unknown":
+      return { kind: "rejected", message: "找不到你選的收件人，請重新選擇或清除收件人再送出" };
     case "network":
     case "error":
       return { kind: "rejected", message: "目前投稿的人很多，請稍等幾秒後再按一次送出" };
     default:
       return { kind: "rejected", message: "送出失敗，請再試一次" };
   }
+}
+
+/* ------------------------------ recipients ------------------------------ */
+
+export type RosterPerson = { id: string; name: string; unit: string; group: string; hint: string };
+
+/** Looks people up by name (a few matches at a time; emails never come back). */
+export async function searchRoster(q: string): Promise<{ people: RosterPerson[]; more: boolean } | null> {
+  const res = await call({ action: "searchRoster", q }, 15000);
+  if (!res.ok) return null;
+  return { people: (res.people as RosterPerson[]) ?? [], more: Boolean(res.more) };
+}
+
+export type InboxMessage = { w: string; t: number; topic: string };
+export type InboxResult =
+  | { kind: "ok"; name: string; messages: InboxMessage[] }
+  | { kind: "mismatch"; left: number }
+  | { kind: "locked" }
+  | { kind: "no_email" }
+  | { kind: "error"; message: string };
+
+export async function inboxLogin(id: string, email: string): Promise<InboxResult> {
+  const res = await call({ action: "inbox", id, email }, 20000);
+  if (res.ok) {
+    return { kind: "ok", name: String(res.name ?? ""), messages: (res.messages as InboxMessage[]) ?? [] };
+  }
+  switch (res.reason) {
+    case "mismatch":
+      return { kind: "mismatch", left: Number(res.left) || 0 };
+    case "locked":
+      return { kind: "locked" };
+    case "no_email":
+      return { kind: "no_email" };
+    case "network":
+    case "error":
+      return { kind: "error", message: "目前連不上，請稍後再試" };
+    default:
+      return { kind: "error", message: "查詢失敗，請重新選擇自己再試一次" };
+  }
+}
+
+/** Host-only: the topic's data including each message's recipient. */
+export async function fetchExportData(topicId: string): Promise<TopicData | null> {
+  const password = await ensureHostPassword();
+  if (!password) return null;
+  const res = await call({ action: "getExportData", password, topicId });
+  if (!res.ok && res.reason === "bad_password") setHostPassword("");
+  return res.ok ? (res.data as TopicData) : null;
 }

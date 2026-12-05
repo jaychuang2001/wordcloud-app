@@ -16,6 +16,8 @@ export type TopicConfig = {
   mode?: TopicMode;
   /** Only enabled topics get a screen link / QR code. Missing = enabled (older saved configs). */
   enabled?: boolean;
+  /** Message-board topics only: the sender may address a message to someone on the roster. */
+  allowRecipient?: boolean;
 };
 
 export function isTopicEnabled(topic: TopicConfig | undefined): boolean {
@@ -35,6 +37,15 @@ export function topicDefaultMode(topic: TopicConfig | undefined): TopicMode {
   // Older configs had no mode: a limit above 5 characters meant "message board".
   const n = topic?.maxLength;
   return typeof n === "number" && n > DEFAULT_TOPIC_MAX_LENGTH ? "board" : "cloud";
+}
+
+/**
+ * Styles the big screen may switch between. A board topic stays a board;
+ * cloud / shape topics can swap between those two. Only the host can move a
+ * topic across the line, by changing its default style.
+ */
+export function allowedModes(topic: TopicConfig | undefined): TopicMode[] {
+  return topicDefaultMode(topic) === "board" ? ["board"] : ["cloud", "shape"];
 }
 
 /** Suggested (soft) length for the audience; purely advisory. */
@@ -162,7 +173,7 @@ export function normalizeWord(raw: string, maxLength: number = ABSOLUTE_MAX_WORD
 
 export type TopicData = {
   counts: Record<string, number>;
-  records: { w: string; t: number }[];
+  records: { w: string; t: number; r?: string }[];
 };
 
 export const EMPTY_DATA: TopicData = { counts: {}, records: [] };

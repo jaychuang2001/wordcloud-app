@@ -14,7 +14,8 @@
  *
  * 資料放哪：
  *   「設定」工作表：A1 = 活動設定（JSON），B1 = 主題與工作表的對照。
- *   每個主題一張工作表（名稱：編號｜主題名稱），欄位：時間、詞彙。
+ *   每個主題一張工作表（名稱：編號｜主題名稱），欄位：時間、詞彙、收件人編號、收件人。
+ *   「名單」工作表（選用，指定收件人功能）：姓名、組別、分團、email、編號（編號自動產生）。
  */
 
 // 沒有內建敏感詞：只使用主辦方頁自訂的敏感詞。
@@ -23,6 +24,9 @@ var CONFIG_SHEET = '設定';
 var MAX_RECORDS = 5000;
 var MAX_WORD = 200;
 var MAX_TOPICS = 12;
+var ROSTER_SHEET = '名單';
+var MAX_INBOX_FAILS = 5;
+var INBOX_LOCK_SECONDS = 600;
 
 /* --------------------------- 試算表選單 --------------------------- */
 
@@ -30,6 +34,7 @@ function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu('點亮「心」光')
     .addItem('設定主辦密碼', 'setHostPassword')
+    .addItem('建立／整理名單工作表', 'setupRoster')
     .addItem('部署說明', 'showSetupHelp')
     .addToUi();
 }
@@ -77,6 +82,9 @@ function doPost(e) {
       case 'submit': return submit_(req);
       case 'replaceData': return replaceData_(req);
       case 'deleteTopic': return deleteTopic_(req);
+      case 'searchRoster': return searchRoster_(req);
+      case 'inbox': return inbox_(req);
+      case 'getExportData': return getExportData_(req);
       default: return json_({ ok: false, reason: 'bad_action' });
     }
   } catch (err) {
@@ -155,9 +163,9 @@ function topicSheet_(id, name) {
     var existing = ss_().getSheetByName(title);
     sh = existing || ss_().insertSheet(title);
     if (!existing) {
-      sh.getRange(1, 1, 1, 2).setValues([['時間', '詞彙']]).setFontWeight('bold');
+      sh.getRange(1, 1, 1, 4).setValues([['時間', '詞彙', '收件人編號', '收件人']]).setFontWeight('bold');
       sh.setFrozenRows(1);
-      sh.getRange(1, 2, sh.getMaxRows(), 1).setNumberFormat('@'); // plain text: never treated as a formula
+      sh.getRange(1, 2, sh.getMaxRows(), 3).setNumberFormat('@'); // plain text: never treated as a formula
     }
     map[id] = sh.getSheetId();
     writeMap_(map);
@@ -186,7 +194,8 @@ function sanitizeConfig_(c) {
       name: str_(t.name, 40) || ('主題 ' + id),
       maxLength: isFinite(n) && n >= 1 ? Math.min(Math.floor(n), MAX_WORD) : undefined,
       mode: t.mode === 'shape' || t.mode === 'board' ? t.mode : 'cloud',
-      enabled: t.enabled !== false
+      enabled: t.enabled !== false,
+      allowRecipient: t.allowRecipient === true && t.mode === 'board'
     });
   }
   var extra = [];
@@ -236,6 +245,141 @@ function readRows_(sh) {
     out.push({ w: String(w), t: t instanceof Date ? t.getTime() : Number(t) || 0 });
   }
   return out;
+}
+
+/** All columns: [{w, t, rid, r}] oldest first (last MAX_RECORDS). Host / inbox use only. */
+function readRowsFull_(sh) {
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  var start = Math.max(2, last - MAX_RECORDS + 1);
+  var values = sh.getRange(start, 1, last - start + 1, Math.max(4, sh.getLastColumn())).getValues();
+  var out = [];
+  for (var i = 0; i < values.length; i++) {
+    var w = values[i][1];
+    if (w === '' || w === null) continue;
+    var t = values[i][0];
+    out.push({
+      w: String(w),
+      t: t instanceof Date ? t.getTime() : Number(t) || 0,
+      rid: String(values[i][2] || ''),
+      r: String(values[i][3] || '')
+    });
+  }
+  return out;
+}
+
+/* ------------------------------- roster ------------------------------- */
+
+var ROSTER_HEADERS = ['姓名', '組別', '分團', 'email', '編號'];
+
+function normKey_(v) {
+  return String(v == null ? '' : v).normalize('NFKC').replace(/\s+/g, '').toLowerCase();
+}
+
+function headerIndex_(headers, names) {
+  for (var i = 0; i < headers.length; i++) {
+    var h = normKey_(headers[i]);
+    for (var j = 0; j < names.length; j++) if (h === normKey_(names[j])) return i;
+  }
+  return -1;
+}
+
+/** Creates the roster sheet if missing and gives every person a stable id. */
+function setupRoster() {
+  var sh = ss_().getSheetByName(ROSTER_SHEET);
+  if (!sh) {
+    sh = ss_().insertSheet(ROSTER_SHEET);
+    sh.getRange(1, 1, 1, ROSTER_HEADERS.length).setValues([ROSTER_HEADERS]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+    sh.getRange(1, 1, sh.getMaxRows(), 5).setNumberFormat('@');
+  }
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try { ensureRosterIds_(sh); } finally { lock.releaseLock(); }
+  try {
+    SpreadsheetApp.getUi().alert('名單工作表已準備好。請把與會者的姓名、組別、分團、email 貼進去（編號會自動產生，請勿修改）。');
+  } catch (e) { /* run from the web: no UI */ }
+}
+
+function ensureRosterIds_(sh) {
+  var lastCol = Math.max(sh.getLastColumn(), 1);
+  var headers = sh.getRange(1, 1, 1, lastCol).getValues()[0];
+  var idCol = headerIndex_(headers, ['編號', 'id']);
+  if (idCol < 0) {
+    idCol = headers.filter(function (h) { return h !== ''; }).length;
+    sh.getRange(1, idCol + 1).setValue('編號').setFontWeight('bold');
+  }
+  var last = sh.getLastRow();
+  if (last < 2) return;
+  var nameCol = headerIndex_(headers, ['姓名', 'name']);
+  var props = PropertiesService.getScriptProperties();
+  var seq = Number(props.getProperty('ROSTER_SEQ')) || 0;
+  var ids = sh.getRange(2, idCol + 1, last - 1, 1).getValues();
+  var names = nameCol >= 0 ? sh.getRange(2, nameCol + 1, last - 1, 1).getValues() : null;
+  var changed = false;
+  for (var i = 0; i < ids.length; i++) {
+    if (ids[i][0] === '' && (!names || names[i][0] !== '')) {
+      seq++;
+      ids[i][0] = 'P' + seq;
+      changed = true;
+    }
+  }
+  if (changed) {
+    sh.getRange(2, idCol + 1, ids.length, 1).setNumberFormat('@').setValues(ids);
+    props.setProperty('ROSTER_SEQ', String(seq));
+  }
+}
+
+/** [{id, name, group, unit, email}] — email never leaves the server. */
+function readRoster_() {
+  var sh = ss_().getSheetByName(ROSTER_SHEET);
+  if (!sh || sh.getLastRow() < 2) return [];
+  var lastCol = sh.getLastColumn();
+  var headers = sh.getRange(1, 1, 1, lastCol).getValues()[0];
+  var iName = headerIndex_(headers, ['姓名', 'name']);
+  var iGroup = headerIndex_(headers, ['組別', 'group']);
+  var iUnit = headerIndex_(headers, ['分團', 'unit']);
+  var iMail = headerIndex_(headers, ['email', 'e-mail', '電子郵件', '信箱', 'mail']);
+  var iId = headerIndex_(headers, ['編號', 'id']);
+  if (iName < 0 || iId < 0) return [];
+  var rows = sh.getRange(2, 1, sh.getLastRow() - 1, lastCol).getValues();
+  var out = [];
+  for (var i = 0; i < rows.length; i++) {
+    var name = String(rows[i][iName] || '').trim();
+    var id = String(rows[i][iId] || '').trim();
+    if (!name || !id) continue;
+    out.push({
+      id: id,
+      name: name,
+      group: iGroup >= 0 ? String(rows[i][iGroup] || '').trim() : '',
+      unit: iUnit >= 0 ? String(rows[i][iUnit] || '').trim() : '',
+      email: iMail >= 0 ? String(rows[i][iMail] || '').trim() : ''
+    });
+  }
+  return out;
+}
+
+function rosterNeedsIds_() {
+  var sh = ss_().getSheetByName(ROSTER_SHEET);
+  if (!sh || sh.getLastRow() < 2) return false;
+  var headers = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), 1)).getValues()[0];
+  var iId = headerIndex_(headers, ['編號', 'id']);
+  var iName = headerIndex_(headers, ['姓名', 'name']);
+  if (iId < 0) return true;
+  var ids = sh.getRange(2, iId + 1, sh.getLastRow() - 1, 1).getValues();
+  var names = iName >= 0 ? sh.getRange(2, iName + 1, sh.getLastRow() - 1, 1).getValues() : null;
+  for (var i = 0; i < ids.length; i++) if (ids[i][0] === '' && (!names || names[i][0] !== '')) return true;
+  return false;
+}
+
+function personLabel_(p) {
+  return [p.name, p.unit, p.group].filter(function (x) { return x; }).join('｜');
+}
+
+function maskEmail_(email) {
+  var at = email.indexOf('@');
+  if (at < 1) return '';
+  return email.charAt(0) + '***' + email.slice(at);
 }
 
 /* ------------------------------ actions ------------------------------ */
@@ -310,17 +454,31 @@ function submit_(req) {
     }
   }
 
+  var recipientId = '';
+  var recipientLabel = '';
+  var wantedRecipient = str_(req.recipientId, 40);
+  if (wantedRecipient) {
+    if (!topic.allowRecipient) return json_({ ok: false, reason: 'recipient_not_allowed' });
+    var person = findPerson_(wantedRecipient);
+    if (!person) return json_({ ok: false, reason: 'recipient_unknown' });
+    recipientId = person.id;
+    recipientLabel = personLabel_(person);
+  }
+
   var ts = Number(req.ts) || Date.now();
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
     var sh = topicSheet_(id, topic.name);
     var rows = [];
-    for (var r = 0; r < words.length; r++) rows.push([new Date(ts), words[r]]);
+    for (var r = 0; r < words.length; r++) rows.push([new Date(ts), words[r], recipientId, recipientLabel]);
     var first = sh.getLastRow() + 1;
     if (first + rows.length > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), rows.length + 200);
-    sh.getRange(first, 2, rows.length, 1).setNumberFormat('@');
-    sh.getRange(first, 1, rows.length, 2).setValues(rows);
+    if (recipientId && !sh.getRange(1, 3).getValue()) {
+      sh.getRange(1, 3, 1, 2).setValues([['收件人編號', '收件人']]).setFontWeight('bold');
+    }
+    sh.getRange(first, 2, rows.length, 3).setNumberFormat('@');
+    sh.getRange(first, 1, rows.length, 4).setValues(rows);
   } finally {
     lock.releaseLock();
   }
@@ -338,7 +496,16 @@ function replaceData_(req) {
   lock.waitLock(20000);
   try {
     var sh = topicSheet_(id, name);
-    if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 2).clearContent();
+    // Remember who each existing message was addressed to, so clearing/importing
+    // doesn't lose the link for rows that are kept.
+    var keep = {};
+    var existing = readRowsFull_(sh);
+    for (var e = 0; e < existing.length; e++) {
+      if (!existing[e].rid) continue;
+      var kk = existing[e].t + '|' + existing[e].w;
+      (keep[kk] = keep[kk] || []).push([existing[e].rid, existing[e].r]);
+    }
+    if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, Math.max(4, sh.getLastColumn())).clearContent();
     var data = req.data;
     var rows = [];
     var recorded = {};
@@ -347,7 +514,10 @@ function replaceData_(req) {
       for (var i = 0; i < recs.length; i++) {
         var w = normalizeWord_(recs[i].w);
         if (!w) continue;
-        rows.push([new Date(Number(recs[i].t) || Date.now()), w]);
+        var rt = Number(recs[i].t) || Date.now();
+        var kept = keep[rt + '|' + w];
+        var who = kept && kept.length ? kept.shift() : ['', ''];
+        rows.push([new Date(rt), w, who[0], who[1]]);
         recorded[w] = (recorded[w] || 0) + 1;
       }
     }
@@ -359,18 +529,110 @@ function replaceData_(req) {
         var cw = normalizeWord_(word);
         if (!cw) continue;
         var missing = Math.min(Math.floor(Number(data.counts[word])) || 0, 500) - (recorded[cw] || 0);
-        for (var c = 0; c < missing && rows.length < MAX_RECORDS; c++) rows.push([new Date(now), cw]);
+        for (var c = 0; c < missing && rows.length < MAX_RECORDS; c++) rows.push([new Date(now), cw, '', '']);
       }
     }
     if (rows.length > 0) {
       if (1 + rows.length > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), rows.length + 100);
-      sh.getRange(2, 2, rows.length, 1).setNumberFormat('@');
-      sh.getRange(2, 1, rows.length, 2).setValues(rows);
+      sh.getRange(2, 2, rows.length, 3).setNumberFormat('@');
+      sh.getRange(2, 1, rows.length, 4).setValues(rows);
     }
   } finally {
     lock.releaseLock();
   }
   return json_({ ok: true });
+}
+
+function searchRoster_(req) {
+  var q = normKey_(str_(req.q, 30));
+  if (!q) return json_({ ok: true, people: [] });
+  if (rosterNeedsIds_()) {
+    var lock = LockService.getScriptLock();
+    lock.waitLock(20000);
+    try { ensureRosterIds_(ss_().getSheetByName(ROSTER_SHEET)); } finally { lock.releaseLock(); }
+  }
+  var roster = readRoster_();
+  var hits = [];
+  for (var i = 0; i < roster.length; i++) {
+    var key = normKey_(roster[i].name);
+    if (key.indexOf(q) !== -1) hits.push({ p: roster[i], exact: key === q });
+  }
+  hits.sort(function (a, b) {
+    if (a.exact !== b.exact) return a.exact ? -1 : 1;
+    return a.p.name < b.p.name ? -1 : a.p.name > b.p.name ? 1 : 0;
+  });
+  var more = hits.length > 8;
+  hits = hits.slice(0, 8);
+  var dupCount = {};
+  for (var d = 0; d < hits.length; d++) {
+    var k = normKey_(hits[d].p.name + '|' + hits[d].p.unit + '|' + hits[d].p.group);
+    dupCount[k] = (dupCount[k] || 0) + 1;
+  }
+  var people = hits.map(function (h) {
+    var k = normKey_(h.p.name + '|' + h.p.unit + '|' + h.p.group);
+    return {
+      id: h.p.id, name: h.p.name, unit: h.p.unit, group: h.p.group,
+      hint: dupCount[k] > 1 ? maskEmail_(h.p.email) : ''
+    };
+  });
+  return json_({ ok: true, people: people, more: more });
+}
+
+function findPerson_(id) {
+  var roster = readRoster_();
+  for (var i = 0; i < roster.length; i++) if (roster[i].id === id) return roster[i];
+  return null;
+}
+
+/** A recipient proves who they are with the email on the roster, then reads their messages. */
+function inbox_(req) {
+  var id = str_(req.id, 40);
+  var email = String(req.email || '').trim().toLowerCase();
+  if (!id || !email) return json_({ ok: false, reason: 'bad_input' });
+  var cache = CacheService.getScriptCache();
+  var failKey = 'inboxfail:' + id;
+  var fails = Number(cache.get(failKey)) || 0;
+  if (fails >= MAX_INBOX_FAILS) return json_({ ok: false, reason: 'locked' });
+  var person = findPerson_(id);
+  if (!person) return json_({ ok: false, reason: 'not_found' });
+  if (!person.email) return json_({ ok: false, reason: 'no_email' });
+  if (person.email.toLowerCase() !== email) {
+    cache.put(failKey, String(fails + 1), INBOX_LOCK_SECONDS);
+    return json_({ ok: false, reason: 'mismatch', left: MAX_INBOX_FAILS - fails - 1 });
+  }
+  cache.remove(failKey);
+  var config = readConfig_();
+  var messages = [];
+  if (config) {
+    for (var i = 0; i < config.topics.length; i++) {
+      var t = config.topics[i];
+      if (!t.allowRecipient) continue;
+      var rows = readRowsFull_(topicSheet_(t.id, t.name));
+      for (var j = 0; j < rows.length; j++) {
+        if (rows[j].rid === id) messages.push({ w: rows[j].w, t: rows[j].t, topic: t.name });
+      }
+    }
+  }
+  messages.sort(function (a, b) { return b.t - a.t; });
+  return json_({ ok: true, name: person.name, messages: messages });
+}
+
+/** Host-only export with the recipient column. */
+function getExportData_(req) {
+  var denied = needPassword_(req);
+  if (denied) return denied;
+  var config = readConfig_();
+  var id = str_(req.topicId, 16);
+  var name = config ? topicName_(config, id) : undefined;
+  if (name === undefined) return json_({ ok: true, data: { counts: {}, records: [] } });
+  var rows = readRowsFull_(topicSheet_(id, name));
+  var counts = {};
+  var records = [];
+  for (var i = 0; i < rows.length; i++) {
+    counts[rows[i].w] = (counts[rows[i].w] || 0) + 1;
+    records.push({ w: rows[i].w, t: rows[i].t, r: rows[i].r });
+  }
+  return json_({ ok: true, data: { counts: counts, records: records } });
 }
 
 function deleteTopic_(req) {

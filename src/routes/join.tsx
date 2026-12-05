@@ -1,8 +1,15 @@
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { RecipientPicker } from "@/components/RecipientPicker";
 import { getAblyClient, resetAblyClient } from "@/lib/ably-client";
-import { fetchRemoteConfig, getScriptUrl, submitToCloud, tenantId } from "@/lib/cloud";
+import {
+  fetchRemoteConfig,
+  getScriptUrl,
+  submitToCloud,
+  tenantId,
+  type RosterPerson,
+} from "@/lib/cloud";
 import {
   channelName,
   DEFAULT_ROOM,
@@ -50,6 +57,7 @@ function JoinPage() {
   const [words, setWords] = useState(["", "", ""]);
   const [message, setMessage] = useState("");
   const [sent, setSent] = useState(false);
+  const [recipient, setRecipient] = useState<RosterPerson | null>(null);
   const [cooldowns, setCooldowns] = useState<Record<string, number>>({});
   const blocklist = useRef<string[]>([]);
   // Sheet-connected links (?s=…): topics, names and limits come live from the sheet.
@@ -122,6 +130,7 @@ function JoinPage() {
   const suggested = topicSuggestedLength(activeTopic);
   const isBoard = topicDefaultMode(activeTopic) === "board";
   const cooling = (cooldowns[active] ?? 0) > 0;
+  const canAddress = cloudMode && isBoard && activeTopic?.allowRecipient === true;
 
   async function submit() {
     if (cooling) return;
@@ -139,7 +148,12 @@ function JoinPage() {
     try {
       // With cloud storage the server validates and stores the submission first
       // (so every big screen sees the same data); then we publish it live.
-      const stored = await submitToCloud(room, active, cleaned);
+      const stored = await submitToCloud(
+        room,
+        active,
+        cleaned,
+        canAddress ? recipient?.id : undefined,
+      );
       if (stored.kind === "blocked") {
         setMessage(`「${stored.word}」包含不適當用語，請換一個詞`);
         return;
@@ -159,6 +173,7 @@ function JoinPage() {
       ]);
       resetAblyClient();
       setWords(["", "", ""]);
+      setRecipient(null);
       setMessage("送出成功！大螢幕上見 🎉");
       setSent(true);
       window.setTimeout(() => setSent(false), 1200);
@@ -205,6 +220,7 @@ function JoinPage() {
               key={t.id}
               onClick={() => {
                 setActive(t.id);
+                setRecipient(null);
                 setMessage("");
               }}
               className={
@@ -253,6 +269,8 @@ function JoinPage() {
               </div>
             ))}
           </div>
+
+          {canAddress ? <RecipientPicker value={recipient} onChange={setRecipient} /> : null}
 
           <button
             onClick={() => void submit()}

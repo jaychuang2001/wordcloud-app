@@ -22,10 +22,17 @@ export async function downloadXlsx(topicName: string, data: TopicData): Promise<
   const XLSX = await import("xlsx");
   const wb = XLSX.utils.book_new();
 
-  const recordRows: (string | number)[][] = [["投稿時間", "主題", "詞彙"]];
-  for (const r of data.records) recordRows.push([formatTime(r.t), topicName, r.w]);
+  const hasRecipient = data.records.some((r) => r.r);
+  const recordRows: (string | number)[][] = [
+    hasRecipient ? ["投稿時間", "主題", "詞彙", "收件人"] : ["投稿時間", "主題", "詞彙"],
+  ];
+  for (const r of data.records) {
+    const row: (string | number)[] = [formatTime(r.t), topicName, r.w];
+    if (hasRecipient) row.push(r.r ?? "");
+    recordRows.push(row);
+  }
   const wsRecords = XLSX.utils.aoa_to_sheet(recordRows);
-  wsRecords["!cols"] = [{ wch: 20 }, { wch: 20 }, { wch: 40 }];
+  wsRecords["!cols"] = [{ wch: 20 }, { wch: 20 }, { wch: 40 }, { wch: 28 }];
 
   const countRows: (string | number)[][] = [["詞彙", "次數"]];
   for (const [w, n] of Object.entries(data.counts).sort((a, b) => b[1] - a[1])) countRows.push([w, n]);
