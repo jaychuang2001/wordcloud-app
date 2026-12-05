@@ -58,6 +58,9 @@ function JoinPage() {
   const [message, setMessage] = useState("");
   const [sent, setSent] = useState(false);
   const [recipient, setRecipient] = useState<RosterPerson | null>(null);
+  // Locks the form from the first tap until the send finishes (no double sends).
+  const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [cooldowns, setCooldowns] = useState<Record<string, number>>({});
   const blocklist = useRef<string[]>([]);
   // Sheet-connected links (?s=…): topics, names and limits come live from the sheet.
@@ -133,7 +136,7 @@ function JoinPage() {
   const canAddress = cloudMode && isBoard && activeTopic?.allowRecipient === true;
 
   async function submit() {
-    if (cooling) return;
+    if (cooling || submittingRef.current) return;
     const cleaned = words.slice(0, isBoard ? 1 : 3).map((w) => normalizeWord(w)).filter(Boolean);
     if (cleaned.length === 0) {
       setMessage("請至少輸入一個詞彙");
@@ -144,6 +147,8 @@ function JoinPage() {
       setMessage(`「${bad}」包含不適當用語，請換一個詞`);
       return;
     }
+    submittingRef.current = true;
+    setSubmitting(true);
     setMessage("送出中…");
     try {
       // With cloud storage the server validates and stores the submission first
@@ -165,13 +170,20 @@ function JoinPage() {
       const toPublish = stored.kind === "ok" ? stored.words : cleaned;
       // Connect to the live channel only for this one send, then hang up again,
       // so hundreds of open pages don't each hold a connection.
-      const client = await getAblyClient();
-      const channel = client.channels.get(channelName(room, active, cloudMode ? tenantId() : ""));
-      await Promise.race([
-        channel.publish("word", { words: toPublish, ts: Date.now() }),
-        new Promise((_, reject) => window.setTimeout(() => reject(new Error("publish_timeout")), 20000)),
-      ]);
-      resetAblyClient();
+      try {
+        const client = await getAblyClient();
+        const channel = client.channels.get(channelName(room, active, cloudMode ? tenantId() : ""));
+        await Promise.race([
+          channel.publish("word", { words: toPublish, ts: Date.now() }),
+          new Promise((_, reject) => window.setTimeout(() => reject(new Error("publish_timeout")), 20000)),
+        ]);
+        resetAblyClient();
+      } catch (err) {
+        resetAblyClient();
+        // Already saved to the sheet: the big screen picks it up on its next refresh,
+        // and retrying would store the same message twice.
+        if (stored.kind !== "ok") throw err;
+      }
       setWords(["", "", ""]);
       setRecipient(null);
       setMessage("送出成功！大螢幕上見 🎉");
@@ -181,6 +193,9 @@ function JoinPage() {
     } catch {
       resetAblyClient();
       setMessage("送出失敗，請再試一次");
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
     }
   }
 
@@ -274,16 +289,16 @@ function JoinPage() {
 
           <button
             onClick={() => void submit()}
-            disabled={cooling}
+            disabled={cooling || submitting}
             className={
               "mt-5 w-full rounded-xl px-5 py-3.5 text-base font-bold transition " +
-              (cooling
+              (cooling || submitting
                 ? "bg-secondary text-muted-foreground"
                 : "bg-primary text-primary-foreground hover:opacity-90 " +
                   (sent ? "scale-[1.02]" : ""))
             }
           >
-            {cooling ? `冷卻中 ${cooldowns[active] ?? 0} 秒` : "送出"}
+            {submitting ? "送出中…" : cooling ? `冷卻中 ${cooldowns[active] ?? 0} 秒` : "送出"}
           </button>
 
           {message ? (

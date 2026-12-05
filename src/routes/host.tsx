@@ -32,6 +32,7 @@ import {
   MIN_TOPICS,
   nextTopicId,
   removeTopicData,
+  type TopicData,
   saveExtraBlocklist,
   topicDefaultMode,
   topicHasData,
@@ -380,6 +381,14 @@ function HostPage() {
     update({ ...config, topics: [...config.topics, newTopic] });
   }
 
+  // One dialog instead of two browser prompts: delete, optionally keeping an Excel copy.
+  const [deleteDialog, setDeleteDialog] = useState<{
+    id: string;
+    name: string;
+    existing: TopicData | null;
+  } | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
   async function removeTopic(id: string) {
     if (config.topics.length <= MIN_TOPICS) return;
     if (cloud === "on" && !unlocked) {
@@ -393,27 +402,28 @@ function HostPage() {
     const hasData = existing
       ? Object.keys(existing.counts).length > 0 || existing.records.length > 0
       : topicHasData(config.room, id);
-    if (hasData && existing) {
-      const wantExport = window.confirm(
-        `「${name}」已有投稿資料。\n\n要先匯出成 Excel 嗎？\n按「確定」＝先匯出；按「取消」＝不匯出。`,
-      );
-      if (wantExport) await downloadXlsx(name, existing);
-    }
-    if (
-      !window.confirm(
-        `確定刪除「${name}」？\n該主題的大螢幕網址將失效，所有暫存的投稿資料也會一併刪除，無法復原。`,
-      )
-    )
-      return;
-    if (cloud === "on") {
-      const ok = await replaceRemoteData(config.room, id, null);
-      if (!ok) {
-        window.alert("雲端資料刪除失敗，主題未刪除，請稍後再試。");
-        return;
+    setDeleteDialog({ id, name, existing: hasData ? existing : null });
+  }
+
+  async function confirmDelete(exportFirst: boolean) {
+    if (!deleteDialog || deleting) return;
+    const { id, name, existing } = deleteDialog;
+    setDeleting(true);
+    try {
+      if (exportFirst && existing) await downloadXlsx(name, existing);
+      if (cloud === "on") {
+        const ok = await replaceRemoteData(config.room, id, null);
+        if (!ok) {
+          window.alert("雲端資料刪除失敗，主題未刪除，請稍後再試。");
+          return;
+        }
       }
+      removeTopicData(config.room, id);
+      update({ ...config, topics: config.topics.filter((t) => t.id !== id) });
+      setDeleteDialog(null);
+    } finally {
+      setDeleting(false);
     }
-    removeTopicData(config.room, id);
-    update({ ...config, topics: config.topics.filter((t) => t.id !== id) });
   }
 
   return (
@@ -787,14 +797,15 @@ function HostPage() {
                           checked={topic.allowRecipient === true}
                           onChange={(e) => {
                             const topics = config.topics.slice();
-                            topics[i] = { ...topic, allowRecipient: e.target.checked };
+                            // Write the style out explicitly so the sheet never has to guess it.
+                            topics[i] = { ...topic, mode: currentMode, allowRecipient: e.target.checked };
                             update({ ...config, topics });
                           }}
                           className="mt-1 h-4 w-4 accent-[var(--color-primary)]"
                         />
                         <span>
                           允許指定收件人（投稿者可選名單上的人，大螢幕不顯示；對方掃大螢幕上的 QR，用 email 查詢）。
-                          需要試算表裡有「名單」工作表。
+                          需要試算表裡有「名單」工作表，且 Apps Script 已更新為最新版並發布新版本（否則勾選會被試算表還原）。
                         </span>
                       </label>
                     ) : null}
@@ -959,6 +970,46 @@ function HostPage() {
           </>
         )}
       </div>
+      {deleteDialog ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-5">
+          <div className="w-full max-w-sm rounded-2xl border border-border bg-card p-6 shadow-xl">
+            <h3 className="text-lg font-bold text-foreground">刪除「{deleteDialog.name}」？</h3>
+            <p className="mt-2 text-sm text-muted-foreground">
+              {deleteDialog.existing
+                ? "這個主題已有投稿資料。刪除後大螢幕網址會失效，所有投稿資料也會一併刪除，無法復原。"
+                : "刪除後大螢幕網址會失效，無法復原。"}
+            </p>
+            <div className="mt-5 flex flex-col gap-2">
+              {deleteDialog.existing ? (
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={() => void confirmDelete(true)}
+                  className="rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-primary-foreground disabled:opacity-50"
+                >
+                  先匯出 Excel 再刪除
+                </button>
+              ) : null}
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => void confirmDelete(false)}
+                className="rounded-xl border border-destructive/60 px-4 py-2.5 text-sm font-bold text-destructive disabled:opacity-50"
+              >
+                {deleteDialog.existing ? "不匯出，直接刪除" : "刪除"}
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeleteDialog(null)}
+                className="rounded-xl border border-border px-4 py-2.5 text-sm text-muted-foreground hover:bg-secondary"
+              >
+                取消
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </main>
   );
 }
