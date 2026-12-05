@@ -7,6 +7,7 @@ import { PREFER_LOCAL_FLAG, useWordCloudConfig } from "@/hooks/use-wordcloud-con
 import appsScriptCode from "../../apps-script/Code.gs?raw";
 import {
   fetchConfigFromUrl,
+  fetchExportData,
   fetchRemoteData,
   fetchRemoteSummary,
   getScriptUrl,
@@ -41,7 +42,7 @@ import {
   type TopicData,
   type TopicMode,
 } from "@/lib/wordcloud-core";
-import { downloadXlsx } from "@/lib/xlsx-io";
+import { downloadXlsx, formatTime } from "@/lib/xlsx-io";
 
 const MODE_LABELS: Record<TopicMode, string> = {
   cloud: "文字雲",
@@ -379,6 +380,26 @@ function HostPage() {
       enabled: false,
     };
     update({ ...config, topics: [...config.topics, newTopic] });
+  }
+
+  // Message details (who each board note is addressed to) — host's eyes only.
+  const [detailFor, setDetailFor] = useState<string | null>(null);
+  const [detailRows, setDetailRows] = useState<TopicData["records"] | null>(null);
+  const [detailBusy, setDetailBusy] = useState(false);
+  const [detailError, setDetailError] = useState("");
+
+  async function loadDetail(id: string) {
+    setDetailFor(id);
+    setDetailBusy(true);
+    setDetailError("");
+    const data = await fetchExportData(id);
+    setDetailBusy(false);
+    if (!data) {
+      setDetailRows(null);
+      setDetailError("讀取失敗：請確認主辦密碼正確且網路正常。");
+      return;
+    }
+    setDetailRows(data.records.slice().sort((a, b) => b.t - a.t));
   }
 
   // One dialog instead of two browser prompts: delete, optionally keeping an Excel copy.
@@ -808,6 +829,51 @@ function HostPage() {
                           需要試算表裡有「名單」工作表，且 Apps Script 已更新為最新版並發布新版本（否則勾選會被試算表還原）。
                         </span>
                       </label>
+                    ) : null}
+
+                    {currentMode === "board" && sp && topic.allowRecipient === true ? (
+                      <div className="mt-2">
+                        <button
+                          type="button"
+                          onClick={() => (detailFor === topic.id ? setDetailFor(null) : void loadDetail(topic.id))}
+                          className="rounded-full border border-border px-3 py-1 text-xs font-medium text-muted-foreground hover:bg-secondary"
+                        >
+                          {detailFor === topic.id ? "收起留言明細" : "查看留言明細（含留言給誰）"}
+                        </button>
+                        {detailFor === topic.id ? (
+                          <div className="mt-2 rounded-xl border border-border/60 bg-background p-3">
+                            <div className="flex items-center justify-between text-xs text-muted-foreground">
+                              <span>{detailBusy ? "讀取中…" : detailRows ? `共 ${detailRows.length} 則（最新在上）` : ""}</span>
+                              <button type="button" onClick={() => void loadDetail(topic.id)} className="underline">
+                                重新整理
+                              </button>
+                            </div>
+                            {detailError ? <p className="mt-2 text-xs text-orange-500">{detailError}</p> : null}
+                            {detailRows && detailRows.length > 0 ? (
+                              <div className="mt-2 max-h-72 overflow-auto">
+                                <table className="w-full text-left text-xs">
+                                  <thead className="sticky top-0 bg-background text-muted-foreground">
+                                    <tr>
+                                      <th className="py-1.5 pr-3 font-medium">時間</th>
+                                      <th className="py-1.5 pr-3 font-medium">留言</th>
+                                      <th className="py-1.5 font-medium">留言給</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="align-top text-foreground">
+                                    {detailRows.map((r, idx) => (
+                                      <tr key={`${r.t}-${idx}`} className="border-t border-border/50">
+                                        <td className="whitespace-nowrap py-1.5 pr-3 text-muted-foreground">{formatTime(r.t)}</td>
+                                        <td className="whitespace-pre-wrap break-words py-1.5 pr-3">{r.w}</td>
+                                        <td className="py-1.5">{r.r || "所有人"}</td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            ) : null}
+                          </div>
+                        ) : null}
+                      </div>
                     ) : null}
                   </div>
                 );

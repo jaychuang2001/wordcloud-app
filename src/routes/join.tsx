@@ -61,6 +61,8 @@ function JoinPage() {
   // Locks the form from the first tap until the send finishes (no double sends).
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
+  // Boards that allow addressing a note: pick who it is for first, then write.
+  const [step, setStep] = useState<"pick" | "write">("pick");
   const [cooldowns, setCooldowns] = useState<Record<string, number>>({});
   const blocklist = useRef<string[]>([]);
   // Sheet-connected links (?s=…): topics, names and limits come live from the sheet.
@@ -134,6 +136,7 @@ function JoinPage() {
   const isBoard = topicDefaultMode(activeTopic) === "board";
   const cooling = (cooldowns[active] ?? 0) > 0;
   const canAddress = cloudMode && isBoard && activeTopic?.allowRecipient === true;
+  const needPick = canAddress && step === "pick";
 
   async function submit() {
     if (cooling || submittingRef.current) return;
@@ -186,6 +189,7 @@ function JoinPage() {
       }
       setWords(["", "", ""]);
       setRecipient(null);
+      setStep("pick");
       setMessage("送出成功！大螢幕上見 🎉");
       setSent(true);
       window.setTimeout(() => setSent(false), 1200);
@@ -236,6 +240,7 @@ function JoinPage() {
               onClick={() => {
                 setActive(t.id);
                 setRecipient(null);
+                setStep("pick");
                 setMessage("");
               }}
               className={
@@ -255,6 +260,63 @@ function JoinPage() {
           {topics.length > 1 ? null : (
             <p className="text-sm font-semibold text-foreground">{activeTopic?.name ?? ""}</p>
           )}
+          {needPick ? (
+            <div className="mt-4">
+              <p className="text-base font-bold text-foreground">你想把這則留言送給誰？</p>
+              <RecipientPicker
+                value={recipient}
+                onChange={setRecipient}
+                label="輸入對方的姓名，從清單選擇（同名的人用分團和組別分辨）"
+                selectedLabel="留言給"
+              />
+              <button
+                type="button"
+                disabled={!recipient}
+                onClick={() => {
+                  setStep("write");
+                  setMessage("");
+                }}
+                className="mt-4 w-full rounded-xl bg-primary px-5 py-3.5 text-base font-bold text-primary-foreground disabled:opacity-40"
+              >
+                確認，下一步
+              </button>
+              <div className="my-3 flex items-center gap-3 text-xs text-muted-foreground">
+                <span className="h-px flex-1 bg-border" />或<span className="h-px flex-1 bg-border" />
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setRecipient(null);
+                  setStep("write");
+                  setMessage("");
+                }}
+                className="w-full rounded-xl border border-primary/50 bg-primary/10 px-5 py-3.5 text-base font-bold text-foreground hover:bg-primary/20"
+              >
+                我想鼓勵所有人
+              </button>
+            </div>
+          ) : (
+          <>
+          {canAddress ? (
+            <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-primary/40 bg-primary/10 px-4 py-3">
+              <div className="min-w-0 text-sm text-foreground">
+                <p className="text-xs text-muted-foreground">留言給</p>
+                <p className="truncate font-semibold">
+                  {recipient
+                    ? `${recipient.name}${[recipient.unit, recipient.group].filter(Boolean).length ? `（${[recipient.unit, recipient.group].filter(Boolean).join("・")}）` : ""}`
+                    : "所有人"}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setStep("pick")}
+                disabled={submitting}
+                className="shrink-0 rounded-lg border border-border px-3 py-1.5 text-xs text-muted-foreground hover:bg-secondary"
+              >
+                重選
+              </button>
+            </div>
+          ) : null}
           <div className="mt-4 space-y-3">
             {words.slice(0, isBoard ? 1 : 3).map((w, i) => (
               <div key={i}>
@@ -285,8 +347,6 @@ function JoinPage() {
             ))}
           </div>
 
-          {canAddress ? <RecipientPicker value={recipient} onChange={setRecipient} /> : null}
-
           <button
             onClick={() => void submit()}
             disabled={cooling || submitting}
@@ -300,6 +360,8 @@ function JoinPage() {
           >
             {submitting ? "送出中…" : cooling ? `冷卻中 ${cooldowns[active] ?? 0} 秒` : "送出"}
           </button>
+          </>
+          )}
 
           {message ? (
             <p

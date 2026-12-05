@@ -7,9 +7,9 @@ import { getScriptUrl, inboxLogin, type InboxMessage, type RosterPerson } from "
 export const Route = createFileRoute("/inbox")({
   head: () => ({
     meta: [
-      { title: "查詢我的留言｜點亮「心」光" },
+      { title: "鼓勵我的那道光｜點亮「心」光" },
       { name: "description", content: "選擇自己的名字並輸入 email，查看別人留給你的話。" },
-      { property: "og:title", content: "查詢我的留言｜點亮「心」光" },
+      { property: "og:title", content: "鼓勵我的那道光｜點亮「心」光" },
       { property: "og:type", content: "website" },
     ],
   }),
@@ -120,7 +120,7 @@ function InboxPage() {
   return (
     <main className="min-h-screen bg-background px-5 py-8">
       <div className="mx-auto w-full max-w-md">
-        <h1 className="text-2xl font-black text-foreground">查詢我的留言</h1>
+        <h1 className="text-2xl font-black text-foreground">鼓勵我的那道光</h1>
         <p className="mt-1 text-sm text-muted-foreground">選擇自己的名字，輸入報名時的 email，就能看到別人留給你的話。</p>
 
         <section className="mt-5 rounded-2xl border border-border bg-card p-5">
@@ -130,8 +130,9 @@ function InboxPage() {
               setPerson(p);
               setError("");
             }}
-            label="我是誰（輸入姓名搜尋，同名的人用分團和組別分辨）"
+            label="輸入你的姓名（同名的人用分團和組別分辨）"
             selectedLabel="我是"
+            placeholder="輸入你的姓名"
           />
           {person ? (
             <div className="mt-4">

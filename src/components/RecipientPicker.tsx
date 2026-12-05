@@ -12,17 +12,20 @@ export function RecipientPicker({
   onChange,
   label = "留言給誰（選填，對方可以用 email 查詢；大螢幕不會顯示）",
   selectedLabel = "留言給",
+  placeholder = "輸入對方的姓名搜尋",
 }: {
   value: RosterPerson | null;
   onChange: (p: RosterPerson | null) => void;
   label?: string;
   selectedLabel?: string;
+  placeholder?: string;
 }) {
   const [q, setQ] = useState("");
   const [results, setResults] = useState<RosterPerson[]>([]);
   const [more, setMore] = useState(false);
   const [state, setState] = useState<"idle" | "loading" | "empty" | "error">("idle");
-  const composing = useRef(false);
+  // State (not a ref): finishing a 注音/拼音 composition must re-run the search.
+  const [composing, setComposing] = useState(false);
   const seq = useRef(0);
 
   useEffect(() => {
@@ -32,7 +35,7 @@ export function RecipientPicker({
       setState("idle");
       return;
     }
-    if (composing.current) return;
+    if (composing) return;
     const mine = ++seq.current;
     setState("loading");
     const timer = window.setTimeout(async () => {
@@ -48,7 +51,7 @@ export function RecipientPicker({
       setState(res.people.length === 0 ? "empty" : "idle");
     }, 350);
     return () => window.clearTimeout(timer);
-  }, [q]);
+  }, [q, composing]);
 
   if (value) {
     return (
@@ -80,14 +83,12 @@ export function RecipientPicker({
       <input
         value={q}
         onChange={(e) => setQ(e.target.value)}
-        onCompositionStart={() => {
-          composing.current = true;
-        }}
+        onCompositionStart={() => setComposing(true)}
         onCompositionEnd={(e) => {
-          composing.current = false;
           setQ(e.currentTarget.value);
+          setComposing(false);
         }}
-        placeholder="輸入對方的姓名搜尋"
+        placeholder={placeholder}
         className="mt-1 w-full rounded-xl border border-input bg-background px-4 py-3 text-base text-foreground outline-none focus:border-primary"
       />
       {state === "loading" ? <p className="mt-2 text-xs text-muted-foreground">搜尋中…</p> : null}
