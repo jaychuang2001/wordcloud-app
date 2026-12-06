@@ -28,8 +28,7 @@ export const PDF_STYLE = {
   headerTextColor: "#ffffff",
   /** Title row above the messages: K10 (10% black). */
   titleTextColor: "#e6e7e8",
-  /** Messages per page (8–10). */
-  notesPerPage: 9,
+  /** Pages fill with as many messages as fit; the footer stays at the bottom. */
   /** Message font size. */
   noteFontPt: 12,
   /** Message block: white at about 50% opacity. */
