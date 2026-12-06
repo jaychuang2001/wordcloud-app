@@ -73,7 +73,18 @@ export type RoomConfig = {
   filterEnabled: boolean;
   /** Extra blocked words added by the host (shared through cloud sync). */
   extraBlocklist?: string[];
+  /** Host pressed 「結束投稿」: nobody can submit any more (screens keep working). */
+  submissionsClosed?: boolean;
+  /** Submissions close automatically at this time (ms since epoch). 0 / missing = never. */
+  closeAt?: number;
 };
+
+/** True once the host closed submissions or the scheduled closing time has passed. */
+export function isSubmissionClosed(config: Pick<RoomConfig, "submissionsClosed" | "closeAt"> | null | undefined, now = Date.now()): boolean {
+  if (!config) return false;
+  if (config.submissionsClosed === true) return true;
+  return typeof config.closeAt === "number" && config.closeAt > 0 && now >= config.closeAt;
+}
 
 export const DEFAULT_ROOM = "main";
 
@@ -105,6 +116,8 @@ export function loadConfig(): RoomConfig {
       extraBlocklist: Array.isArray(parsed.extraBlocklist)
         ? parsed.extraBlocklist.filter((w): w is string => typeof w === "string")
         : [],
+      submissionsClosed: parsed.submissionsClosed === true,
+      closeAt: typeof parsed.closeAt === "number" && parsed.closeAt > 0 ? parsed.closeAt : 0,
     };
   } catch {
     return DEFAULT_CONFIG;

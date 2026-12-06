@@ -244,6 +244,8 @@ export async function submitToCloud(
       return { kind: "local" };
     case "blocked":
       return { kind: "blocked", word: String(res.word ?? "") };
+    case "closed":
+      return { kind: "rejected", message: "投稿已截止，感謝你的參與 🙏" };
     case "topic_disabled":
       return { kind: "rejected", message: "這個主題目前沒有開放投稿" };
     case "room_mismatch":

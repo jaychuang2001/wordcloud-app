@@ -47,7 +47,7 @@ export function MessageBoard({ records, maxNotes = 48, bottomInset = 0 }: Messag
   return (
     <div
       className="flex h-full w-full flex-wrap content-start items-start justify-center gap-4 overflow-hidden px-6 pb-8"
-      style={{ paddingTop: 190, paddingBottom: Math.max(32, bottomInset) }}
+      style={{ paddingTop: 235, paddingBottom: Math.max(32, bottomInset) }}
     >
       {notes.map((note) => {
         // Seeded only from the note's own content/timestamp (not its index in

@@ -24,6 +24,7 @@ import {
   BOARD_SUGGESTED_LENGTH,
   DEFAULT_CONFIG,
   DEFAULT_TOPIC_MAX_LENGTH,
+  isSubmissionClosed,
   isTopicEnabled,
   controlChannelName,
   joinUrl,
@@ -210,6 +211,10 @@ function HostPage() {
   );
   const screensUrl = origin && sp ? `${origin}/screens?s=${encodeURIComponent(sp)}` : "";
   const enabledCount = config.topics.filter((t) => isTopicEnabled(t)).length;
+  const [closeInput, setCloseInput] = useState("");
+  useEffect(() => {
+    setCloseInput(config.closeAt ? toLocalInput(config.closeAt) : "");
+  }, [config.closeAt]);
   const inboxEnabled = config.topics.some((t) => isTopicEnabled(t) && t.allowRecipient === true);
   const inboxUrl = origin && sp ? `${origin}/inbox?s=${encodeURIComponent(sp)}` : "";
 
@@ -949,6 +954,87 @@ function HostPage() {
 
         </fieldset>
 
+        {sp ? (
+          <section className="mt-8 rounded-2xl border border-border bg-card p-6">
+            <h2 className="text-lg font-bold text-foreground">投稿開關</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              關閉後，所有主題的 QR Code 都不能再投稿（已開著頁面的人也送不出去）。大螢幕與已收到的留言不受影響，隨時可重新開放。
+            </p>
+            <p
+              className={
+                "mt-3 text-sm font-bold " + (isSubmissionClosed(config) ? "text-destructive" : "text-primary")
+              }
+            >
+              {config.submissionsClosed
+                ? "目前：已結束投稿"
+                : isSubmissionClosed(config)
+                  ? "目前：已到截止時間，投稿已自動關閉"
+                  : config.closeAt
+                    ? `目前：開放投稿中，將於 ${formatCloseTime(config.closeAt)} 自動關閉`
+                    : "目前：開放投稿中"}
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {isSubmissionClosed(config) ? (
+                <button
+                  onClick={() => update({ ...config, submissionsClosed: false, closeAt: 0 })}
+                  className="rounded-lg bg-primary px-4 py-2 text-sm font-bold text-primary-foreground hover:opacity-90"
+                >
+                  重新開放投稿
+                </button>
+              ) : (
+                <button
+                  onClick={() => {
+                    if (window.confirm("確定要結束投稿嗎？所有主題的 QR Code 將不能再投稿。")) {
+                      update({ ...config, submissionsClosed: true });
+                    }
+                  }}
+                  className="rounded-lg bg-destructive px-4 py-2 text-sm font-bold text-white hover:opacity-90"
+                >
+                  結束投稿（關閉全部）
+                </button>
+              )}
+            </div>
+            <div className="mt-5 border-t border-border pt-4">
+              <label className="block text-sm font-medium text-muted-foreground">
+                自動截止時間
+                <input
+                  type="datetime-local"
+                  value={closeInput}
+                  onChange={(e) => setCloseInput(e.target.value)}
+                  className="mt-1.5 block w-full max-w-xs rounded-xl border border-input bg-background px-4 py-2.5 text-base text-foreground outline-none focus:border-primary"
+                />
+              </label>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button
+                  onClick={() => {
+                    const ms = new Date(closeInput).getTime();
+                    if (!closeInput || !Number.isFinite(ms)) {
+                      window.alert("請先選擇截止的日期與時間。");
+                      return;
+                    }
+                    update({ ...config, closeAt: ms, submissionsClosed: false });
+                  }}
+                  className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-foreground hover:bg-secondary"
+                >
+                  設定截止時間
+                </button>
+                {config.closeAt ? (
+                  <button
+                    onClick={() => {
+                      setCloseInput("");
+                      update({ ...config, closeAt: 0 });
+                    }}
+                    className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-muted-foreground hover:bg-secondary"
+                  >
+                    取消自動截止
+                  </button>
+                ) : null}
+              </div>
+              <p className="mt-2 text-xs text-muted-foreground">時間以這台電腦的時區為準；到時間後，試算表後端會自動拒絕投稿，不需要任何人在場操作。</p>
+            </div>
+          </section>
+        ) : null}
+
         <section className="mt-8 rounded-2xl border border-border bg-card p-6">
           <h2 className="text-lg font-bold text-foreground">{sp ? "三個入口" : "投稿入口"}</h2>
           {sp ? (
@@ -1167,4 +1253,14 @@ function LinkRow({ title, hint, url }: { title: string; hint: string; url: strin
       ) : null}
     </div>
   );
+}
+
+function toLocalInput(ms: number): string {
+  const d = new Date(ms);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function formatCloseTime(ms: number): string {
+  return toLocalInput(ms).replace("T", " ");
 }

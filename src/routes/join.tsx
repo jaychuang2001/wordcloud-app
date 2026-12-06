@@ -14,6 +14,7 @@ import {
   channelName,
   DEFAULT_ROOM,
   isBlocked,
+  isSubmissionClosed,
   isTopicEnabled,
   loadBlocklist,
   normalizeWord,
@@ -213,6 +214,15 @@ function JoinPage() {
               ? "暫時連不上，請確認網路（此頁會自動重試）。"
               : "主辦方尚未完成設定，請稍後（此頁會自動更新）。"
             : "目前沒有開放投稿的主題（此頁會自動更新）。"}
+      </main>
+    );
+  }
+
+  if (cloudMode && isSubmissionClosed(cloudConfig)) {
+    return (
+      <main className="flex min-h-screen flex-col items-center justify-center bg-background px-5 py-8 text-center">
+        <h1 className="text-2xl font-black text-foreground">投稿已截止</h1>
+        <p className="mt-2 text-sm text-muted-foreground">感謝你的參與 🙏</p>
       </main>
     );
   }

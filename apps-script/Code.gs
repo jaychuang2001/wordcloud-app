@@ -204,7 +204,15 @@ function sanitizeConfig_(c) {
       if (typeof c.extraBlocklist[j] === 'string') extra.push(c.extraBlocklist[j].slice(0, 40));
     }
   }
-  return { room: room, topics: topics, filterEnabled: c.filterEnabled !== false, extraBlocklist: extra };
+  var closeAt = Number(c.closeAt);
+  return {
+    room: room,
+    topics: topics,
+    filterEnabled: c.filterEnabled !== false,
+    extraBlocklist: extra,
+    submissionsClosed: c.submissionsClosed === true,
+    closeAt: isFinite(closeAt) && closeAt > 0 ? Math.floor(closeAt) : 0
+  };
 }
 
 function normalizeWord_(raw) {
@@ -439,6 +447,9 @@ function submit_(req) {
   var topic = null;
   for (var i = 0; i < config.topics.length; i++) if (config.topics[i].id === id) topic = config.topics[i];
   if (!topic || topic.enabled === false) return json_({ ok: false, reason: 'topic_disabled' });
+  if (config.submissionsClosed === true || (config.closeAt > 0 && Date.now() >= config.closeAt)) {
+    return json_({ ok: false, reason: 'closed' });
+  }
 
   var words = [];
   var incoming = Array.isArray(req.words) ? req.words.slice(0, 3) : [];
