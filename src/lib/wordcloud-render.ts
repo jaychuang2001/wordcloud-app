@@ -357,6 +357,13 @@ export async function renderWordCloud({
   // fillText permanently patched.
   window.setTimeout(restoreFillText, 8000);
 
+  // Resolve only once the (asynchronous) drawing has really finished, so callers
+  // that paint off-screen know when the picture is complete.
+  const finished = new Promise<void>((resolve) => {
+    canvas.addEventListener("wordcloudstop", () => resolve(), { once: true });
+    window.setTimeout(resolve, 8000);
+  });
+
   WordCloud(canvas, {
     list: entries,
     gridSize: Math.max(4, Math.round((base / 1000) * (mask ? 16 : 10))),
@@ -374,4 +381,5 @@ export async function renderWordCloud({
     shrinkToFit: true,
     drawOutOfBound: false,
   });
+  await finished;
 }

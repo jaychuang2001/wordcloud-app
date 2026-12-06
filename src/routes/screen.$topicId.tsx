@@ -104,6 +104,10 @@ function ScreenPage() {
   const { client, status, error } = useAbly();
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const fadeRef = useRef<HTMLCanvasElement | null>(null);
+  const drawSigRef = useRef("");
+  const drawIdRef = useRef(0);
+  const fadeTimerRef = useRef<number>(0);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const titleRef = useRef<HTMLDivElement | null>(null);
   const qrRef = useRef<HTMLDivElement | null>(null);
@@ -371,13 +375,34 @@ function ScreenPage() {
     if (cloudMode === "board") {
       // Message board is a plain DOM overlay, not a canvas drawing — just
       // make sure nothing stale is left painted underneath it.
+      drawSigRef.current = "";
+      drawIdRef.current++;
       const ctx = canvas.getContext("2d");
       ctx?.clearRect(0, 0, canvas.width, canvas.height);
+      const fade = fadeRef.current;
+      if (fade) fade.style.opacity = "0";
       return;
     }
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = Math.max(320, Math.floor(wrap.clientWidth * dpr));
-    canvas.height = Math.max(240, Math.floor(wrap.clientHeight * dpr));
+    const width = Math.max(320, Math.floor(wrap.clientWidth * dpr));
+    const height = Math.max(240, Math.floor(wrap.clientHeight * dpr));
+    const counts = dataRef.current.counts;
+
+    // Nothing visible changed (e.g. the periodic re-sync returned the same
+    // data): leave the picture alone instead of redrawing it.
+    const sig = JSON.stringify([
+      counts,
+      palette,
+      mask ? `${mask.dataUrl.length}:${mask.dataUrl.slice(0, 48)}` : "",
+      rotate,
+      cloudMode,
+      showMaskPreview,
+      width,
+      height,
+    ]);
+    if (sig === drawSigRef.current) return;
+    drawSigRef.current = sig;
+    const myDraw = ++drawIdRef.current;
 
     // Keep words/shapes from landing under the title or the QR code: measure
     // their real on-screen boxes and convert to canvas-pixel exclusion zones.
@@ -395,13 +420,40 @@ function ScreenPage() {
         };
       });
 
-    if (showMaskPreview) {
-      void renderMaskPreview({ canvas, mask, excludeRects });
-    } else if (cloudMode === "heart") {
-      void renderHeartCloud({ canvas, counts: dataRef.current.counts, palette, mask, excludeRects });
-    } else {
-      void renderWordCloud({ canvas, counts: dataRef.current.counts, palette, mask, rotate, excludeRects });
-    }
+    // Paint the new picture on an off-screen canvas, then fade it in over the
+    // old one — the visible canvas is never cleared, so nothing flashes.
+    const off = document.createElement("canvas");
+    off.width = width;
+    off.height = height;
+    const job = showMaskPreview
+      ? renderMaskPreview({ canvas: off, mask, excludeRects })
+      : cloudMode === "heart"
+        ? renderHeartCloud({ canvas: off, counts, palette, mask, excludeRects })
+        : renderWordCloud({ canvas: off, counts, palette, mask, rotate, excludeRects });
+    void job.then(() => {
+      if (myDraw !== drawIdRef.current) return;
+      const fade = fadeRef.current;
+      if (!fade) return;
+      fade.style.transition = "none";
+      fade.style.opacity = "0";
+      fade.width = width;
+      fade.height = height;
+      fade.getContext("2d")?.drawImage(off, 0, 0);
+      void fade.offsetWidth; // apply the opacity reset before animating
+      fade.style.transition = "opacity 700ms ease-in-out";
+      fade.style.opacity = "1";
+      window.clearTimeout(fadeTimerRef.current);
+      fadeTimerRef.current = window.setTimeout(() => {
+        if (myDraw !== drawIdRef.current) return;
+        const front = canvasRef.current;
+        if (!front) return;
+        front.width = width;
+        front.height = height;
+        front.getContext("2d")?.drawImage(off, 0, 0);
+        fade.style.transition = "none";
+        fade.style.opacity = "0";
+      }, 720);
+    });
   }, [palette, mask, rotate, cloudMode, topicName, joinLink, showMaskPreview]);
 
   useEffect(() => {
@@ -472,6 +524,11 @@ function ScreenPage() {
     <main className="relative h-screen w-screen overflow-hidden" style={{ background: palette.background }}>
       <div ref={wrapRef} className="absolute inset-0">
         <canvas ref={canvasRef} className={cloudMode === "board" ? "hidden" : "h-full w-full"} />
+        <canvas
+          ref={fadeRef}
+          className={cloudMode === "board" ? "hidden" : "pointer-events-none absolute inset-0 h-full w-full"}
+          style={{ opacity: 0 }}
+        />
         {cloudMode === "board" ? <MessageBoard records={data.records} bottomInset={inboxLink ? 190 : 0} /> : null}
       </div>
 

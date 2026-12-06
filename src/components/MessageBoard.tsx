@@ -78,12 +78,11 @@ export function MessageBoard({ records, maxNotes = 48, bottomInset = 0 }: Messag
       })}
       <style>{`
         @keyframes sticky-note-pop-in {
-          0% { opacity: 0; transform: scale(0.4) rotate(0deg); }
-          70% { opacity: 1; transform: scale(1.08) rotate(var(--rot, 0deg)); }
-          100% { opacity: 1; transform: scale(1) rotate(var(--rot, 0deg)); }
+          0% { opacity: 0; transform: rotate(var(--rot, 0deg)); }
+          100% { opacity: 1; transform: rotate(var(--rot, 0deg)); }
         }
         .sticky-note-pop {
-          animation: sticky-note-pop-in 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+          animation: sticky-note-pop-in 0.8s ease-in-out both;
         }
       `}</style>
     </div>
