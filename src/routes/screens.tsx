@@ -1,4 +1,5 @@
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { useEffect, useState } from "react";
 
 import { fetchRemoteConfig, getScriptUrl, scriptParam } from "@/lib/cloud";
@@ -30,7 +31,9 @@ const MODE_LABELS: Record<TopicMode, string> = {
 function ScreensRoute() {
   return (
     <ClientOnly fallback={<div className="min-h-screen bg-background" />}>
-      <ScreensPage />
+      <ErrorBoundary>
+        <ScreensPage />
+      </ErrorBoundary>
     </ClientOnly>
   );
 }

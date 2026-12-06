@@ -39,6 +39,19 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
   const router = useRouter();
   useEffect(() => {
     reportRuntimeError(error, { boundary: "tanstack_root_error_component" });
+    // A redeploy removes the old script files; a tab still holding the old page then
+    // fails to load them. Reload once to pick up the new version.
+    const msg = String(error?.message ?? error ?? "");
+    if (/dynamically imported module|Importing a module script failed|Unable to preload|Failed to fetch/i.test(msg)) {
+      try {
+        const last = Number(window.sessionStorage.getItem("wc:staleReload")) || 0;
+        if (Date.now() - last < 30000) return;
+        window.sessionStorage.setItem("wc:staleReload", String(Date.now()));
+      } catch {
+        /* ignore */
+      }
+      window.location.reload();
+    }
   }, [error]);
 
   return (
@@ -50,6 +63,11 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
         <p className="mt-2 text-sm text-muted-foreground">
           Something went wrong on our end. You can try refreshing or head back home.
         </p>
+        <pre className="mx-auto mt-4 max-h-48 max-w-full overflow-auto whitespace-pre-wrap break-words rounded-lg bg-secondary p-3 text-left text-xs text-muted-foreground">
+          {error?.name}: {error?.message}
+          {"\n"}
+          {error?.stack?.split("\n").slice(1, 6).join("\n")}
+        </pre>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <button
             onClick={() => {

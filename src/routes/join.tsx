@@ -1,4 +1,5 @@
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { PersonDetails, RecipientPicker } from "@/components/RecipientPicker";
@@ -47,7 +48,9 @@ export const Route = createFileRoute("/join")({
 function JoinRoute() {
   return (
     <ClientOnly fallback={<div className="min-h-screen bg-background" />}>
-      <JoinPage />
+      <ErrorBoundary>
+        <JoinPage />
+      </ErrorBoundary>
     </ClientOnly>
   );
 }

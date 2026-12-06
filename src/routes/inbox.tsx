@@ -1,4 +1,5 @@
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { useState } from "react";
 
 import { RecipientPicker } from "@/components/RecipientPicker";
@@ -21,7 +22,9 @@ export const Route = createFileRoute("/inbox")({
 function InboxRoute() {
   return (
     <ClientOnly fallback={<div className="min-h-screen bg-background" />}>
-      <InboxPage />
+      <ErrorBoundary>
+        <InboxPage />
+      </ErrorBoundary>
     </ClientOnly>
   );
 }

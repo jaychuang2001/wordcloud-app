@@ -1,4 +1,5 @@
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useWordCloudConfig } from "@/hooks/use-wordcloud-config";
@@ -28,7 +29,9 @@ const DEFAULT_SECONDS = 20;
 function RotateRoute() {
   return (
     <ClientOnly fallback={<div className="min-h-screen bg-background" />}>
-      <RotatePage />
+      <ErrorBoundary>
+        <RotatePage />
+      </ErrorBoundary>
     </ClientOnly>
   );
 }
