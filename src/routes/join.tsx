@@ -152,7 +152,7 @@ function JoinPage() {
     }
     submittingRef.current = true;
     setSubmitting(true);
-    setMessage("送出中…");
+    setMessage(""); // the button itself shows 「送出中…」
     try {
       // With cloud storage the server validates and stores the submission first
       // (so every big screen sees the same data); then we publish it live.
@@ -290,7 +290,7 @@ function JoinPage() {
                   setStep("write");
                   setMessage("");
                 }}
-                className="w-full rounded-xl border border-primary/50 bg-primary/10 px-5 py-3.5 text-base font-bold text-foreground hover:bg-primary/20"
+                className="w-full rounded-xl border-2 border-primary bg-transparent px-5 py-3.5 text-base font-bold text-primary transition hover:bg-primary/15 active:scale-[0.99]"
               >
                 我想鼓勵所有人
               </button>

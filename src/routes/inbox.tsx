@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import { RecipientPicker } from "@/components/RecipientPicker";
 import { getScriptUrl, inboxLogin, type InboxMessage, type RosterPerson } from "@/lib/cloud";
+import { PDF_STYLE, PDF_TEXT, fill } from "@/lib/pdf-layout";
 
 export const Route = createFileRoute("/inbox")({
   head: () => ({
@@ -32,12 +33,64 @@ function formatTime(ms: number) {
   return `${d.getMonth() + 1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
+// "Save as PDF" goes through the browser's print dialog: it uses the device's own
+// Chinese fonts and keeps the text selectable. Everything except the sheet is hidden.
+const PRINT_CSS = `
+@media screen { .print-only { display: none; } }
+@media print {
+  @page { size: A4; margin: 0; }
+  html { background: #fff !important; }
+  body { background: transparent !important; margin: 0; }
+  .screen-only { display: none !important; }
+  .print-only {
+    display: block;
+    color: ${PDF_STYLE.textColor};
+    font-family: system-ui, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .print-only * { color: ${PDF_STYLE.textColor}; }
+  .pdf-bg { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: -1; object-fit: cover; }
+  .pdf-sheet { width: 100%; border-collapse: collapse; }
+  .pdf-sheet thead { display: table-header-group; }
+  .pdf-sheet tfoot { display: table-footer-group; }
+  .pdf-sheet td { padding: 0 14mm; }
+  .pdf-sheet thead td { padding-top: 12mm; }
+  .pdf-sheet tfoot td { padding-bottom: 11mm; }
+  .print-only .pdf-head, .print-only .pdf-head * { color: ${PDF_STYLE.headerTextColor}; }
+  .print-only .pdf-title, .print-only .pdf-title * { color: ${PDF_STYLE.titleTextColor}; }
+  .pdf-head { display: flex; justify-content: space-between; align-items: center; gap: 8mm; min-height: 20mm; font-size: 10pt; font-weight: 600; }
+  .pdf-head > img { height: 20mm; width: auto; flex: none; }
+  .pdf-head-left { display: flex; align-items: center; gap: 3.5mm; min-width: 0; }
+  .pdf-head-left img { height: 14mm; }
+  .pdf-foot { text-align: center; font-size: 10pt; letter-spacing: 0.04em; padding-top: 4mm; }
+  .pdf-chunk { break-after: page; page-break-after: always; }
+  .pdf-chunk:last-child { break-after: auto; page-break-after: auto; }
+  .pdf-title { display: flex; justify-content: space-between; align-items: baseline; gap: 6mm; margin: 6mm 0 4mm; font-size: 15pt; font-weight: 700; }
+  .pdf-title span:last-child { font-size: 11pt; font-weight: 500; flex: none; }
+  .pdf-notes { display: grid; grid-template-columns: 1fr; gap: 3.2mm; font-size: ${PDF_STYLE.noteFontPt}pt; }
+  .pdf-note { break-inside: avoid; page-break-inside: avoid; border-radius: 2.5mm; padding: 3.2mm 4mm; background: ${PDF_STYLE.noteBackground}; }
+  .pdf-note p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
+}
+`;
+
 function InboxPage() {
   const [person, setPerson] = useState<RosterPerson | null>(null);
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<{ name: string; messages: InboxMessage[] } | null>(null);
+
+  function savePdf() {
+    if (!result) return;
+    const previous = document.title;
+    document.title = fill(PDF_TEXT.fileName, { name: result.name });
+    const restore = () => {
+      document.title = previous;
+      window.removeEventListener("afterprint", restore);
+    };
+    window.addEventListener("afterprint", restore);
+    window.print();
+  }
 
   if (!getScriptUrl()) {
     return (
@@ -76,11 +129,33 @@ function InboxPage() {
   }
 
   if (result) {
+    const count = result.messages.length;
+    const vars = { name: result.name, count };
+    const chunks: InboxMessage[][] = [];
+    for (let i = 0; i < result.messages.length; i += PDF_STYLE.notesPerPage) {
+      chunks.push(result.messages.slice(i, i + PDF_STYLE.notesPerPage));
+    }
     return (
-      <main className="min-h-screen bg-background px-5 py-8">
+      <>
+      <style>{PRINT_CSS}</style>
+      <main className="screen-only min-h-screen bg-background px-5 py-8">
         <div className="mx-auto w-full max-w-md">
-          <h1 className="text-2xl font-black text-foreground">{result.name}，這些是留給你的話</h1>
+          <h1 className="text-2xl font-black text-foreground">{result.name}，這是屬於你的那道光</h1>
           <p className="mt-1 text-sm text-muted-foreground">共 {result.messages.length} 則</p>
+          {count > 0 ? (
+            <div className="mt-4">
+              <button
+                type="button"
+                onClick={savePdf}
+                className="w-full rounded-xl border-2 border-primary px-5 py-3 text-base font-bold text-primary transition hover:bg-primary/15"
+              >
+                下載我的光（PDF）
+              </button>
+              <p className="mt-1.5 text-center text-xs text-muted-foreground">
+                會開啟列印畫面，請選擇「另存為 PDF」（手機請選「儲存到檔案」）。
+              </p>
+            </div>
+          ) : null}
           {result.messages.length === 0 ? (
             <p className="mt-8 rounded-2xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
               目前還沒有人留言給你，晚點再回來看看。
@@ -114,6 +189,73 @@ function InboxPage() {
           </button>
         </div>
       </main>
+
+      <div className="print-only">
+        <img
+          src={PDF_STYLE.backgroundImage}
+          alt=""
+          className="pdf-bg"
+          onError={(e) => {
+            e.currentTarget.style.display = "none";
+          }}
+        />
+        <table className="pdf-sheet">
+          <thead>
+            <tr>
+              <td>
+                <div className="pdf-head">
+                  <span className="pdf-head-left">
+                    <img
+                      src={PDF_STYLE.logoImage}
+                      alt=""
+                      onError={(e) => {
+                        e.currentTarget.style.display = "none";
+                      }}
+                    />
+                    <span>{fill(PDF_TEXT.headerLeft, vars)}</span>
+                  </span>
+                  <img
+                    src={PDF_STYLE.headerImage}
+                    alt=""
+                    onError={(e) => {
+                      e.currentTarget.style.display = "none";
+                    }}
+                  />
+                </div>
+              </td>
+            </tr>
+          </thead>
+          <tfoot>
+            <tr>
+              <td>
+                <div className="pdf-foot">{fill(PDF_TEXT.footerCenter, vars)}</div>
+              </td>
+            </tr>
+          </tfoot>
+          <tbody>
+            <tr>
+              <td>
+                {chunks.map((chunk, ci) => (
+                  <div key={ci} className="pdf-chunk">
+                    <div className="pdf-title">
+                      <span>{fill(PDF_TEXT.title, vars)}</span>
+                      <span>{fill(PDF_TEXT.count, vars)}</span>
+                    </div>
+                    <div className="pdf-notes">
+                      {chunk.map((m, i) => (
+                        <div key={`pdf-${m.t}-${i}`} className="pdf-note">
+                          <p>{m.w}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      </>
     );
   }
 
