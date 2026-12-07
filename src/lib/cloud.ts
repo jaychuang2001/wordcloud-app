@@ -281,6 +281,7 @@ export type InboxResult =
   | { kind: "ok"; name: string; messages: InboxMessage[] }
   | { kind: "mismatch"; left: number }
   | { kind: "locked" }
+  | { kind: "closed" }
   | { kind: "no_email" }
   | { kind: "error"; message: string };
 
@@ -294,6 +295,8 @@ export async function inboxLogin(id: string, email: string): Promise<InboxResult
       return { kind: "mismatch", left: Number(res.left) || 0 };
     case "locked":
       return { kind: "locked" };
+    case "inbox_closed":
+      return { kind: "closed" };
     case "no_email":
       return { kind: "no_email" };
     case "network":

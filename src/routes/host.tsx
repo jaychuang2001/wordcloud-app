@@ -89,10 +89,10 @@ export const Route = createFileRoute("/host")({
       { title: "主辦方控制台｜點亮「心」光" },
       {
         name: "description",
-        content: "設定房間、主題名稱（數量可自行增減）與敏感詞過濾，產生觀眾掃碼 QR Code，並開啟對應的大螢幕文字雲。",
+        content: "設定主題（數量可自行增減）與敏感詞，產生觀眾掃碼 QR Code，並開啟對應的大螢幕。",
       },
       { property: "og:title", content: "主辦方控制台｜點亮「心」光" },
-      { property: "og:description", content: "建立房間、產生 QR Code、開啟對應數量的大螢幕文字雲。" },
+      { property: "og:description", content: "建立主題、產生 QR Code、開啟大螢幕。" },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -206,7 +206,7 @@ function HostPage() {
         ? ""
         : sp
           ? joinUrlCloud(origin, sp)
-          : joinUrl(origin, config.room, config.topics),
+          : joinUrl(origin, config.room, config.topics, undefined, config.closeAt),
     [origin, sp, config.room, config.topics],
   );
   const screensUrl = origin && sp ? `${origin}/screens?s=${encodeURIComponent(sp)}` : "";
@@ -371,7 +371,7 @@ function HostPage() {
       .map((w) => w.trim())
       .filter(Boolean);
     saveExtraBlocklist(words);
-    update({ ...config, extraBlocklist: words });
+    update({ ...config, extraBlocklist: words, filterEnabled: true });
     setSavedNote("敏感詞已更新");
     window.setTimeout(() => setSavedNote(""), 3000);
   }
@@ -461,7 +461,7 @@ function HostPage() {
           <div>
             <h1 className="text-3xl font-black text-foreground">主辦方控制台</h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              設定房間與主題（可自行新增或刪除），產生掃碼網址，每個主題對應一台大螢幕。
+              設定主題（可自行新增或刪除），產生掃碼網址；每個主題可單獨投影，也可以輪播。
             </p>
           </div>
           <div className="flex items-center gap-2 rounded-full border border-border bg-card px-4 py-2 text-sm">
@@ -694,18 +694,8 @@ function HostPage() {
           className="mt-8 grid min-w-0 gap-6 border-0 p-0 disabled:opacity-60"
         >
           <div className="rounded-2xl border border-border bg-card p-6">
-            <h2 className="text-lg font-bold text-foreground">房間與主題</h2>
+            <h2 className="text-lg font-bold text-foreground">主題</h2>
 
-            <label className="mt-5 block text-sm font-medium text-muted-foreground">
-              房間名稱（觀眾掃碼會帶入）
-              <DraftInput
-                value={config.room}
-                transform={(v) => v.replace(/[\s/\\?&#%:"']/g, "").slice(0, 24)}
-                onCommit={(room) => update({ ...config, room })}
-                className="mt-1.5 w-full rounded-xl border border-input bg-background px-4 py-2.5 text-base text-foreground outline-none focus:border-primary"
-                placeholder="main"
-              />
-            </label>
 
             <div className="mt-5 space-y-3">
               {config.topics.map((topic, i) => {
@@ -793,7 +783,7 @@ function HostPage() {
                         }}
                         className="w-20 rounded-lg border border-input bg-background px-2.5 py-1.5 text-foreground outline-none focus:border-primary"
                       />
-                      <span>字（只是提示，觀眾超過也能送出，上限 200 字）</span>
+                      <span>字（最多可輸入 200 字）</span>
                     </div>
 
                     <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
@@ -895,18 +885,9 @@ function HostPage() {
               </button>
             </div>
 
-            <label className="mt-6 flex items-center gap-3 text-sm text-foreground">
-              <input
-                type="checkbox"
-                checked={config.filterEnabled}
-                onChange={(e) => update({ ...config, filterEnabled: e.target.checked })}
-                className="h-4 w-4 accent-[var(--color-primary)]"
-              />
-              啟用敏感詞過濾
-            </label>
 
-            <label className="mt-5 block text-sm font-medium text-muted-foreground">
-              自訂敏感詞（以頓號或逗號分隔）
+            <label className="mt-6 block text-sm font-medium text-muted-foreground">
+              敏感詞（以頓號或逗號分隔，留空就不過濾）
               <textarea
                 value={extraWords}
                 onChange={(e) => setExtraWords(e.target.value)}
@@ -921,12 +902,12 @@ function HostPage() {
               儲存敏感詞
             </button>
 
-            <div className="mt-8 border-t border-border pt-6">
-              <h3 className="text-sm font-bold text-foreground">Ably API Key（選填）</h3>
+            <details className="mt-8 border-t border-border pt-6">
+              <summary className="cursor-pointer text-sm font-bold text-foreground">進階設定：Ably API Key（一般不需要）</summary>
               {keyAccess ? (
                 <>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    若伺服器已設定金鑰，這裡留空即可。填入後本機會改用這把金鑰連線（測試用）。
+                    伺服器已設定金鑰時請留空。填入後只有這台電腦改用這把金鑰（測試用）。
                   </p>
                   <div className="mt-3 flex gap-2">
                     <input
@@ -949,16 +930,18 @@ function HostPage() {
                 </p>
               )}
               {savedNote ? <p className="mt-2 text-xs text-primary">{savedNote}</p> : null}
-            </div>
+            </details>
           </div>
 
         </fieldset>
 
-        {sp ? (
+        {choice ? (
           <section className="mt-8 rounded-2xl border border-border bg-card p-6">
             <h2 className="text-lg font-bold text-foreground">投稿開關</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              關閉後，所有主題的 QR Code 都不能再投稿（已開著頁面的人也送不出去）。大螢幕與已收到的留言不受影響，隨時可重新開放。
+              {sp
+                ? "關閉後，所有主題都不能再投稿（已開著頁面的人也送不出去），大螢幕上的投稿 QR Code 會隱藏。已收到的留言不受影響，隨時可重新開放。"
+                : "關閉後，大螢幕不再接收新投稿，投稿 QR Code 會隱藏。已收到的留言不受影響，隨時可重新開放。單機模式無法擋住已經開著頁面的人，他們仍會看到「送出成功」，但內容不會出現在大螢幕。"}
             </p>
             <p
               className={
@@ -1030,13 +1013,38 @@ function HostPage() {
                   </button>
                 ) : null}
               </div>
-              <p className="mt-2 text-xs text-muted-foreground">時間以這台電腦的時區為準；到時間後，試算表後端會自動拒絕投稿，不需要任何人在場操作。</p>
+              <p className="mt-2 text-xs text-muted-foreground">
+                {sp
+                  ? "時間以這台電腦的時區為準；到時間後，試算表後端會自動拒絕投稿，不需要任何人在場操作。"
+                  : "時間以這台電腦的時區為準；請保持大螢幕那台電腦開著，到時間後它會停止接收投稿。"}
+              </p>
             </div>
+            {sp && inboxEnabled ? (
+              <div className="mt-5 border-t border-border pt-4">
+                <p className="text-sm font-bold text-foreground">鼓勵我的那道光（查詢頁）</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {config.inboxClosed
+                    ? "目前：已關閉，沒有人能再查詢留言。"
+                    : "目前：開放查詢中。活動結束後可以關閉，之後沒有人能再用 email 查詢留言。"}
+                </p>
+                <button
+                  onClick={() => {
+                    if (config.inboxClosed) update({ ...config, inboxClosed: false });
+                    else if (window.confirm("確定要關閉查詢嗎？關閉後沒有人能再查看自己的留言。")) {
+                      update({ ...config, inboxClosed: true });
+                    }
+                  }}
+                  className="mt-2 rounded-lg border border-border px-4 py-2 text-sm font-medium text-foreground hover:bg-secondary"
+                >
+                  {config.inboxClosed ? "重新開放查詢" : "關閉查詢"}
+                </button>
+              </div>
+            ) : null}
           </section>
         ) : null}
 
         <section className="mt-8 rounded-2xl border border-border bg-card p-6">
-          <h2 className="text-lg font-bold text-foreground">{sp ? "三個入口" : "投稿入口"}</h2>
+          <h2 className="text-lg font-bold text-foreground">{sp ? "投稿與大螢幕入口" : "投稿入口"}</h2>
           {sp ? (
             <>
               <p className="mt-1 text-sm text-muted-foreground">
@@ -1055,7 +1063,7 @@ function HostPage() {
             {sp ? (
             <LinkRow
               title="投放大螢幕頁（給大螢幕電腦）"
-              hint={sp ? "從試算表讀取主題，選要投放哪一個。" : "需先連線 Google 試算表才能使用。"}
+              hint="給大螢幕那台電腦，選要投放哪個主題。"
               url={screensUrl}
             />
             ) : null}
@@ -1064,16 +1072,14 @@ function HostPage() {
               hint={
                 enabledCount === 0
                   ? "請先啟用至少一個主題。"
-                  : sp
-                    ? `可切換所有「已啟用」的主題（目前 ${enabledCount} 個），每 10 秒自動更新主題清單。`
-                    : `可切換所有「已啟用」的主題（目前 ${enabledCount} 個）。`
+                  : `可切換所有已啟用的主題（目前 ${enabledCount} 個）。`
               }
               url={enabledCount === 0 ? "" : generalUrl}
             />
             {inboxEnabled && inboxUrl ? (
               <LinkRow
-                title="查詢我的留言頁（給被留言的人）"
-                hint="對方選自己的名字、輸入名單上的 email 才看得到留言。留言板大螢幕上也有這個 QR。活動結束後把試算表的「名單」工作表刪掉，就沒有人能再查詢。"
+                title="鼓勵我的那道光頁（給被留言的人）"
+                hint="對方選自己的名字、輸入名單上的 email 才看得到留言。留言板大螢幕上也有這個 QR。活動後可在「投稿開關」關閉查詢。"
                 url={inboxUrl}
               />
             ) : null}
@@ -1104,14 +1110,16 @@ function HostPage() {
               ? ""
               : sp
                 ? joinUrlCloud(origin, sp, id)
-                : joinUrl(origin, config.room, config.topics, id);
+                : joinUrl(origin, config.room, config.topics, id, config.closeAt);
             const screenHref = `${origin}/screen/${id}${sp ? `?s=${encodeURIComponent(sp)}` : ""}`;
             return (
               <div key={id} className="rounded-2xl border border-border bg-card p-5">
                 <p className="text-xs tracking-widest text-muted-foreground">主題 {id}</p>
                 <h3 className="mt-1 text-xl font-bold text-foreground">{topic.name}</h3>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  已累積 {counts[id] ?? 0} 個不重複詞彙
+                  {topicDefaultMode(topic) === "board"
+                    ? `已累積 ${counts[id] ?? 0} 則留言`
+                    : `已累積 ${counts[id] ?? 0} 個不重複詞彙`}
                 </p>
                 <div className="mt-4 flex justify-center">
                   {url ? <QrPanel url={url} size={150} label="此主題專屬 QR" /> : null}

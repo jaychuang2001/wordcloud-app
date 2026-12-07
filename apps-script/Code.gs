@@ -211,6 +211,7 @@ function sanitizeConfig_(c) {
     filterEnabled: c.filterEnabled !== false,
     extraBlocklist: extra,
     submissionsClosed: c.submissionsClosed === true,
+    inboxClosed: c.inboxClosed === true,
     closeAt: isFinite(closeAt) && closeAt > 0 ? Math.floor(closeAt) : 0
   };
 }
@@ -422,6 +423,11 @@ function getData_(req) {
   return json_({ ok: true, data: { counts: counts, records: records } });
 }
 
+function topicMode_(config, id) {
+  for (var i = 0; i < config.topics.length; i++) if (config.topics[i].id === id) return config.topics[i].mode;
+  return 'cloud';
+}
+
 function getSummary_(req) {
   var config = readConfig_();
   var ids = Array.isArray(req.topicIds) ? req.topicIds : [];
@@ -431,6 +437,7 @@ function getSummary_(req) {
     var name = config ? topicName_(config, id) : undefined;
     if (name === undefined) { counts[id] = 0; continue; }
     var rows = readRows_(topicSheet_(id, name));
+    if (topicMode_(config, id) === 'board') { counts[id] = rows.length; continue; }
     var seen = {};
     var n = 0;
     for (var j = 0; j < rows.length; j++) if (!seen[rows[j].w]) { seen[rows[j].w] = 1; n++; }
@@ -600,6 +607,8 @@ function inbox_(req) {
   var id = str_(req.id, 40);
   var email = String(req.email || '').trim().toLowerCase();
   if (!id || !email) return json_({ ok: false, reason: 'bad_input' });
+  var cfg0 = readConfig_();
+  if (cfg0 && cfg0.inboxClosed === true) return json_({ ok: false, reason: 'inbox_closed' });
   var cache = CacheService.getScriptCache();
   var failKey = 'inboxfail:' + id;
   var fails = Number(cache.get(failKey)) || 0;

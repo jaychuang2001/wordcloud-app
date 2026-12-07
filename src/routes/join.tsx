@@ -31,13 +31,13 @@ const COOLDOWN_SECONDS = 10;
 export const Route = createFileRoute("/join")({
   head: () => ({
     meta: [
-      { title: "送出你的詞彙｜點亮「心」光" },
+      { title: "送出你的想法｜點亮「心」光" },
       {
         name: "description",
-        content: "手機掃碼後選擇主題，輸入 1-3 個詞彙送出，立即出現在現場大螢幕的文字雲上。",
+        content: "手機掃碼後選擇主題，輸入詞彙或留言送出，立即出現在現場大螢幕上。",
       },
-      { property: "og:title", content: "送出你的詞彙｜點亮「心」光" },
-      { property: "og:description", content: "選擇主題、輸入詞彙，即時投影到現場大螢幕。" },
+      { property: "og:title", content: "送出你的想法｜點亮「心」光" },
+      { property: "og:description", content: "選擇主題、輸入想法，即時投影到現場大螢幕。" },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -137,6 +137,9 @@ function JoinPage() {
   }, [cloudMode, topics, active]);
   const activeTopic = topics.find((t) => t.id === active) ?? topics[0];
   const suggested = topicSuggestedLength(activeTopic);
+  // Cloud links ask the sheet; single-machine links carry their own closing time (?until=…).
+  const isClosedNow = () =>
+    cloudMode ? isSubmissionClosed(cloudConfig) : isSubmissionClosed({ closeAt: Number(search.get("until")) || 0 });
   const isBoard = topicDefaultMode(activeTopic) === "board";
   const cooling = (cooldowns[active] ?? 0) > 0;
   const canAddress = cloudMode && isBoard && activeTopic?.allowRecipient === true;
@@ -144,6 +147,10 @@ function JoinPage() {
 
   async function submit() {
     if (cooling || submittingRef.current) return;
+    if (isClosedNow()) {
+      setMessage("投稿已截止，感謝你的參與 🙏");
+      return;
+    }
     const cleaned = words.slice(0, isBoard ? 1 : 3).map((w) => normalizeWord(w)).filter(Boolean);
     if (cleaned.length === 0) {
       setMessage("請至少輸入一個詞彙");
@@ -221,7 +228,7 @@ function JoinPage() {
     );
   }
 
-  if (cloudMode && isSubmissionClosed(cloudConfig)) {
+  if (isClosedNow()) {
     return (
       <main className="flex min-h-screen flex-col items-center justify-center bg-background px-5 py-8 text-center">
         <h1 className="text-2xl font-black text-foreground">投稿已截止</h1>
@@ -388,7 +395,7 @@ function JoinPage() {
         </section>
 
         <p className="mt-5 text-center text-xs text-muted-foreground">
-          每個主題送出後需等待 {COOLDOWN_SECONDS} 秒才能再次投稿。
+          送出後請等候 {COOLDOWN_SECONDS} 秒才能再次送出。
         </p>
       </div>
     </main>

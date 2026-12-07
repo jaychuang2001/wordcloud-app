@@ -34,7 +34,9 @@ import {
   controlChannelName,
   EMPTY_DATA,
   isBlocked,
+  isSubmissionClosed,
   isTopicEnabled,
+  loadConfig,
   joinUrl,
   joinUrlCloud,
   loadTopicData,
@@ -56,13 +58,13 @@ import { MessageBoard } from "@/components/MessageBoard";
 export const Route = createFileRoute("/screen/$topicId")({
   head: () => ({
     meta: [
-      { title: "大螢幕文字雲｜點亮「心」光" },
+      { title: "大螢幕｜點亮「心」光" },
       {
         name: "description",
-        content: "單一主題的全螢幕即時文字雲，支援形狀遮罩、Excel 匯出匯入與現場掃碼 QR Code。",
+        content: "單一主題的全螢幕即時畫面：文字雲、形狀、留言板，現場掃碼 QR Code 即可投稿。",
       },
-      { property: "og:title", content: "大螢幕文字雲｜點亮「心」光" },
-      { property: "og:description", content: "現場投影的即時文字雲畫面。" },
+      { property: "og:title", content: "大螢幕｜點亮「心」光" },
+      { property: "og:description", content: "現場投影的即時互動畫面。" },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -194,6 +196,22 @@ function ScreenPage() {
   const [controlsVisibleRaw, setControlsVisible] = useState(true);
   const controlsVisible = embedded ? true : controlsVisibleRaw;
   const [fullscreen, setFullscreen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  // Closing submissions: cloud screens read it from the shared config; single-machine
+  // screens read the host's saved settings from this browser. `nowTick` re-checks the clock.
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  const [localCfg, setLocalCfg] = useState(() => loadConfig());
+  useEffect(() => {
+    const t = window.setInterval(() => {
+      setNowTick(Date.now());
+      if (cloud === "off") setLocalCfg(loadConfig());
+    }, 5000);
+    return () => window.clearInterval(t);
+  }, [cloud]);
+  const closeCfg = cloud === "off" ? localCfg : config;
+  const submissionsClosed = isSubmissionClosed(closeCfg, nowTick);
+  const closedRef = useRef(false);
+  closedRef.current = submissionsClosed;
   const [origin, setOrigin] = useState("");
   const [sheetParam, setSheetParam] = useState("");
 
@@ -221,14 +239,14 @@ function ScreenPage() {
         ? ""
         : sheetParam
           ? joinUrlCloud(origin, sheetParam, topicId)
-          : joinUrl(origin, config.room, config.topics, topicId),
-    [origin, sheetParam, config.room, config.topics, topicId],
+          : joinUrl(origin, config.room, config.topics, topicId, closeCfg.closeAt),
+    [origin, sheetParam, config.room, config.topics, topicId, closeCfg.closeAt],
   );
 
   // Message boards that let people address a note get a second QR code, for
   // recipients to look their messages up. Only possible with a connected sheet.
   const inboxLink =
-    origin && sheetParam && topic?.allowRecipient && cloudMode === "board"
+    origin && sheetParam && topic?.allowRecipient && cloudMode === "board" && config.inboxClosed !== true
       ? `${origin}/inbox?s=${encodeURIComponent(sheetParam)}`
       : "";
 
@@ -346,6 +364,7 @@ function ScreenPage() {
             .filter((w) => !config.filterEnabled || !isBlocked(w, blocklistFor(config)))
         : [];
       if (words.length === 0) return;
+      if (closedRef.current) return; // submissions closed: single-machine screens just ignore late arrivals
       pendingRef.current.push({ words, ts: Number(payload?.ts) || Date.now() });
     };
     void channel.subscribe("word", onMessage);
@@ -535,11 +554,11 @@ function ScreenPage() {
       <div ref={titleRef} className="pointer-events-none absolute left-8 top-6 text-projection-foreground">
         <h1 className="text-4xl font-black drop-shadow-lg">{topicName}</h1>
         <p className="mt-2 text-sm text-projection-muted">
-          {totalWords} 個詞彙 · {totalEntries} 則投稿 · {statusText}
+          {isBoardTopic ? `${totalEntries} 則留言` : `${totalWords} 個詞彙 · ${totalEntries} 則投稿`} · {statusText}
         </p>
       </div>
 
-      {joinLink ? (
+      {joinLink && !submissionsClosed ? (
         <div ref={qrRef} className="absolute right-8 top-6 text-center text-projection-foreground">
           <QrPanel url={joinLink} size={140} />
           <p className="mt-2 text-xs text-projection-muted">掃碼加入此主題</p>
@@ -550,7 +569,7 @@ function ScreenPage() {
         // Far from the join QR (top-right) so the two are easy to tell apart and scan.
         <div className="absolute bottom-6 right-8 z-10 text-center text-projection-foreground">
           <QrPanel url={inboxLink} size={140} />
-          <p className="mt-2 text-xs text-projection-muted">掃碼查詢我的留言</p>
+          <p className="mt-2 text-xs text-projection-muted">掃碼查看鼓勵我的那道光</p>
         </div>
       ) : null}
 
@@ -616,9 +635,47 @@ function ScreenPage() {
             </>
           ) : null}
           <ScreenButton label="匯出 Excel" onClick={() => void exportExcel()} icon={<Download />} />
-          <ScreenButton label="匯入歷史 Excel" onClick={() => fileRef.current?.click()} icon={<Upload />} />
           {embedded ? null : <ScreenButton label="進入全螢幕" onClick={toggleFullscreen} icon={<Maximize />} />}
-          <ScreenButton label="清空資料" onClick={clearAll} icon={<Trash2 />} danger />
+          <div className="relative">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setMoreOpen((v) => !v)}
+              aria-expanded={moreOpen}
+              className="text-projection-muted hover:bg-projection-panel-hover hover:text-projection-foreground"
+            >
+              更多 ▾
+            </Button>
+            {moreOpen ? (
+              <div className="absolute bottom-full right-0 mb-2 flex w-44 flex-col gap-1 rounded-xl border border-projection-border bg-projection-panel p-2 shadow-2xl backdrop-blur-xl">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setMoreOpen(false);
+                    fileRef.current?.click();
+                  }}
+                  className="justify-start text-projection-foreground hover:bg-projection-panel-hover"
+                >
+                  <Upload /> 匯入歷史 Excel
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setMoreOpen(false);
+                    clearAll();
+                  }}
+                  className="justify-start text-red-400 hover:bg-red-500/20 hover:text-red-300"
+                >
+                  <Trash2 /> 清空資料
+                </Button>
+              </div>
+            ) : null}
+          </div>
         </div>
       ) : null}
 

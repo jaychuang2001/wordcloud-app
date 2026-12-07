@@ -7,12 +7,12 @@ export const Route = createFileRoute("/")({
       {
         name: "description",
         content:
-          "支援 800 人同時參與的即時文字雲：主題與大螢幕數量可自行增減、手機掃碼輸入，可匯出匯入 Excel。",
+          "手機掃碼即時投稿詞彙或留言，大螢幕即時呈現；主題數量可自行增減，可輪播，並可匯出 Excel。",
       },
       { property: "og:title", content: "2026年『佛青30．點亮心光』中華佛光青年團員大會｜點亮「心」光" },
       {
         property: "og:description",
-        content: "手機掃碼即時送詞，大螢幕文字雲動態生長，支援形狀遮罩與跨天數據留存。",
+        content: "手機掃碼即時投稿，大螢幕即時呈現文字雲、形狀或留言板。",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -49,7 +49,7 @@ function Index() {
 
         <ul className="mt-14 grid w-full gap-4 text-left sm:grid-cols-3">
           {[
-            { t: "多主題分流", d: "主題數量可自行增減，每個主題各自全螢幕投影。" },
+            { t: "多主題分流", d: "主題數量可自行增減，可單獨投影，也可以輪播。" },
             { t: "多種樣式", d: "文字雲、發光形狀、留言板三種呈現方式。" },
             { t: "資料留存", d: "Excel 匯出（含每筆投稿時間），可匯入歷史資料合併。" },
           ].map((f) => (

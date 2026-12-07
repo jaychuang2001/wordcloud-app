@@ -1,9 +1,9 @@
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { RecipientPicker } from "@/components/RecipientPicker";
-import { getScriptUrl, inboxLogin, type InboxMessage, type RosterPerson } from "@/lib/cloud";
+import { fetchRemoteConfig, getScriptUrl, inboxLogin, type InboxMessage, type RosterPerson } from "@/lib/cloud";
 import { buildInboxPdf, deliverPdf } from "@/lib/pdf-export";
 import { PDF_TEXT, fill } from "@/lib/pdf-layout";
 
@@ -11,7 +11,7 @@ export const Route = createFileRoute("/inbox")({
   head: () => ({
     meta: [
       { title: "鼓勵我的那道光｜點亮「心」光" },
-      { name: "description", content: "選擇自己的名字並輸入 email，查看別人留給你的話。" },
+      { name: "description", content: "選擇自己的名字並輸入 email，查看大家留給你的那道光。" },
       { property: "og:title", content: "鼓勵我的那道光｜點亮「心」光" },
       { property: "og:type", content: "website" },
     ],
@@ -39,6 +39,15 @@ function InboxPage() {
   const [error, setError] = useState("");
   const [result, setResult] = useState<{ name: string; messages: InboxMessage[] } | null>(null);
 
+  const [closed, setClosed] = useState(false);
+  // The host can close this page after the event; check right away so nobody types in vain.
+  useEffect(() => {
+    if (!getScriptUrl()) return;
+    void fetchRemoteConfig().then((res) => {
+      if (res.state === "on" && res.config?.inboxClosed === true) setClosed(true);
+    });
+  }, []);
+
   const [pdfBusy, setPdfBusy] = useState(false);
   const [pdfError, setPdfError] = useState("");
 
@@ -59,7 +68,16 @@ function InboxPage() {
   if (!getScriptUrl()) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-background px-5 text-center text-sm text-muted-foreground">
-        這個連結不完整，請重新掃描大螢幕上的「查詢我的留言」QR Code。
+        這個連結不完整，請重新掃描大螢幕上的「鼓勵我的那道光」QR Code。
+      </main>
+    );
+  }
+
+  if (closed) {
+    return (
+      <main className="flex min-h-screen flex-col items-center justify-center bg-background px-5 text-center">
+        <h1 className="text-2xl font-black text-foreground">查詢已關閉</h1>
+        <p className="mt-2 text-sm text-muted-foreground">感謝你的參與 🙏</p>
       </main>
     );
   }
@@ -83,6 +101,9 @@ function InboxPage() {
         return;
       case "locked":
         setError("嘗試次數過多，請 10 分鐘後再試。");
+        return;
+      case "closed":
+        setClosed(true);
         return;
       case "no_email":
         setError("名單上沒有你的 email，請洽工作人員。");
@@ -134,17 +155,6 @@ function InboxPage() {
               ))}
             </div>
           )}
-          <button
-            type="button"
-            onClick={() => {
-              setResult(null);
-              setPerson(null);
-              setEmail("");
-            }}
-            className="mt-6 w-full rounded-xl border border-border px-5 py-3 text-sm text-muted-foreground hover:bg-secondary"
-          >
-            重新查詢
-          </button>
         </div>
       </main>
 

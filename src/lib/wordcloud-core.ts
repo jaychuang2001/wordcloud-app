@@ -77,6 +77,8 @@ export type RoomConfig = {
   submissionsClosed?: boolean;
   /** Submissions close automatically at this time (ms since epoch). 0 / missing = never. */
   closeAt?: number;
+  /** Host closed the 「鼓勵我的那道光」 lookup page: nobody can read their messages any more. */
+  inboxClosed?: boolean;
 };
 
 /** True once the host closed submissions or the scheduled closing time has passed. */
@@ -117,6 +119,7 @@ export function loadConfig(): RoomConfig {
         ? parsed.extraBlocklist.filter((w): w is string => typeof w === "string")
         : [],
       submissionsClosed: parsed.submissionsClosed === true,
+      inboxClosed: parsed.inboxClosed === true,
       closeAt: typeof parsed.closeAt === "number" && parsed.closeAt > 0 ? parsed.closeAt : 0,
     };
   } catch {
@@ -454,6 +457,7 @@ export function joinUrl(
   room: string,
   topics: TopicConfig[],
   topicId?: TopicId,
+  closeAt?: number,
 ) {
   const list = topicId
     ? topics.filter((t) => t.id === topicId)
@@ -465,6 +469,8 @@ export function joinUrl(
     params.set(`t${t.id}`, topicDefaultMode(t));
   });
   if (topicId) params.set("topic", topicId);
+  // Single-machine links carry their own closing time (there is no server to ask).
+  if (closeAt && closeAt > 0) params.set("until", String(closeAt));
   return `${origin}/join?${params.toString()}`;
 }
 
