@@ -1,5 +1,7 @@
 // Shared, browser-safe helpers for the live word cloud app.
 
+import { tenantId } from "./cloud";
+
 export type TopicId = string;
 export const MIN_TOPICS = 1;
 export const MAX_TOPICS = 12;
@@ -100,10 +102,17 @@ export const DEFAULT_CONFIG: RoomConfig = {
 
 const CONFIG_KEY = "wc:config";
 
+/** Per-sheet copy of the config, so tabs on different sheets don't show each other's topics. */
+function sheetConfigKey(): string {
+  const t = tenantId();
+  return t ? `${CONFIG_KEY}:${t}` : "";
+}
+
 export function loadConfig(): RoomConfig {
   if (typeof window === "undefined") return DEFAULT_CONFIG;
   try {
-    const raw = window.localStorage.getItem(CONFIG_KEY);
+    const sk = sheetConfigKey();
+    const raw = (sk && window.localStorage.getItem(sk)) || window.localStorage.getItem(CONFIG_KEY);
     if (!raw) return DEFAULT_CONFIG;
     const parsed = JSON.parse(raw) as Partial<RoomConfig>;
     return {
@@ -129,7 +138,10 @@ export function loadConfig(): RoomConfig {
 
 export function saveConfig(config: RoomConfig) {
   if (typeof window === "undefined") return;
-  window.localStorage.setItem(CONFIG_KEY, JSON.stringify(config));
+  const json = JSON.stringify(config);
+  const sk = sheetConfigKey();
+  if (sk) window.localStorage.setItem(sk, json);
+  window.localStorage.setItem(CONFIG_KEY, json);
 }
 
 /* ------------------------------------------------------------------ */

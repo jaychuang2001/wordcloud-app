@@ -14,6 +14,7 @@ import { Route as HostRouteImport } from './routes/host'
 import { Route as ScreensRouteImport } from './routes/screens'
 import { Route as RotateRouteImport } from './routes/rotate'
 import { Route as InboxRouteImport } from './routes/inbox'
+import { Route as OverviewRouteImport } from './routes/overview'
 import { Route as JoinRouteImport } from './routes/join'
 import { Route as ScreenTopicIdRouteImport } from './routes/screen.$topicId'
 
@@ -35,6 +36,11 @@ const ScreensRoute = ScreensRouteImport.update({
 const InboxRoute = InboxRouteImport.update({
   id: '/inbox',
   path: '/inbox',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OverviewRoute = OverviewRouteImport.update({
+  id: '/overview',
+  path: '/overview',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RotateRoute = RotateRouteImport.update({
@@ -60,6 +66,7 @@ export interface FileRoutesByFullPath {
   '/screens': typeof ScreensRoute
   '/rotate': typeof RotateRoute
   '/inbox': typeof InboxRoute
+  '/overview': typeof OverviewRoute
   '/screen/$topicId': typeof ScreenTopicIdRoute
 }
 export interface FileRoutesByTo {
@@ -69,6 +76,7 @@ export interface FileRoutesByTo {
   '/screens': typeof ScreensRoute
   '/rotate': typeof RotateRoute
   '/inbox': typeof InboxRoute
+  '/overview': typeof OverviewRoute
   '/screen/$topicId': typeof ScreenTopicIdRoute
 }
 export interface FileRoutesById {
@@ -79,14 +87,15 @@ export interface FileRoutesById {
   '/screens': typeof ScreensRoute
   '/rotate': typeof RotateRoute
   '/inbox': typeof InboxRoute
+  '/overview': typeof OverviewRoute
   '/screen/$topicId': typeof ScreenTopicIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/host' | '/join' | '/screens' | '/rotate' | '/inbox' | '/screen/$topicId'
+  fullPaths: '/' | '/host' | '/join' | '/screens' | '/rotate' | '/inbox' | '/overview' | '/screen/$topicId'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/host' | '/join' | '/screens' | '/rotate' | '/inbox' | '/screen/$topicId'
-  id: '__root__' | '/' | '/host' | '/join' | '/screens' | '/rotate' | '/inbox' | '/screen/$topicId'
+  to: '/' | '/host' | '/join' | '/screens' | '/rotate' | '/inbox' | '/overview' | '/screen/$topicId'
+  id: '__root__' | '/' | '/host' | '/join' | '/screens' | '/rotate' | '/inbox' | '/overview' | '/screen/$topicId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -96,6 +105,7 @@ export interface RootRouteChildren {
   ScreensRoute: typeof ScreensRoute
   RotateRoute: typeof RotateRoute
   InboxRoute: typeof InboxRoute
+  OverviewRoute: typeof OverviewRoute
   ScreenTopicIdRoute: typeof ScreenTopicIdRoute
 }
 
@@ -129,6 +139,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof InboxRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/overview': {
+      id: '/overview'
+      path: '/overview'
+      fullPath: '/overview'
+      preLoaderRoute: typeof OverviewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/rotate': {
       id: '/rotate'
       path: '/rotate'
@@ -160,6 +177,7 @@ const rootRouteChildren: RootRouteChildren = {
   ScreensRoute: ScreensRoute,
   RotateRoute: RotateRoute,
   InboxRoute: InboxRoute,
+  OverviewRoute: OverviewRoute,
   ScreenTopicIdRoute: ScreenTopicIdRoute,
 }
 export const routeTree = rootRouteImport

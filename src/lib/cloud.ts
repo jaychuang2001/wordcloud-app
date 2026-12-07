@@ -9,6 +9,7 @@ import type { RoomConfig, TopicData } from "./wordcloud-core";
  */
 
 const URL_KEY = "wc:scriptUrl";
+const TAB_URL_KEY = "wc:scriptUrl:tab";
 const PW_KEY = "wc:hostPw";
 
 /* --------------------------- connection URL --------------------------- */
@@ -34,8 +35,12 @@ export function scriptParam(url: string): string {
 }
 
 /**
- * The connected sheet's web-app URL. A `?s=` in the page address wins and is
- * remembered, so pasting a link on another computer connects it automatically.
+ * The sheet this browser TAB is connected to. Each tab keeps its own connection,
+ * so one computer can have different tabs (or windows) on different sheets:
+ *   1. a `?s=` in the page address wins and is remembered for this tab,
+ *   2. otherwise the tab's own remembered connection,
+ *   3. otherwise the browser-wide default (the first / most recently chosen sheet),
+ *      which the tab then keeps for itself.
  */
 export function getScriptUrl(): string {
   if (typeof window === "undefined") return "";
@@ -44,20 +49,52 @@ export function getScriptUrl(): string {
     if (p) {
       const parsed = parseScriptUrl(p);
       if (parsed) {
-        window.localStorage.setItem(URL_KEY, parsed);
+        rememberForTab(parsed);
+        // A link opened on a computer with no sheet yet makes that sheet the default.
+        try {
+          if (!window.localStorage.getItem(URL_KEY)) window.localStorage.setItem(URL_KEY, parsed);
+        } catch {
+          /* ignore */
+        }
         return parsed;
       }
     }
-    return window.localStorage.getItem(URL_KEY) ?? "";
+    const tab = readTab();
+    if (tab) return tab;
+    const def = window.localStorage.getItem(URL_KEY) ?? "";
+    if (def) rememberForTab(def);
+    return def;
   } catch {
     return "";
   }
 }
 
+function readTab(): string {
+  try {
+    return window.sessionStorage.getItem(TAB_URL_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function rememberForTab(url: string) {
+  try {
+    window.sessionStorage.setItem(TAB_URL_KEY, url);
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Connect (or, with "", disconnect) this tab; the choice also becomes the browser default. */
 export function setScriptUrl(url: string) {
   try {
-    if (url) window.localStorage.setItem(URL_KEY, url);
-    else window.localStorage.removeItem(URL_KEY);
+    if (url) {
+      window.localStorage.setItem(URL_KEY, url);
+      rememberForTab(url);
+    } else {
+      window.localStorage.removeItem(URL_KEY);
+      window.sessionStorage.removeItem(TAB_URL_KEY);
+    }
   } catch {
     /* ignore */
   }
@@ -65,7 +102,10 @@ export function setScriptUrl(url: string) {
 
 /** Stable short id of the connected sheet, used to keep different organisers' live channels apart. */
 export function tenantId(): string {
-  const url = getScriptUrl();
+  return tenantIdOf(getScriptUrl());
+}
+
+export function tenantIdOf(url: string): string {
   if (!url) return "";
   const id = scriptParam(url);
   if (id.length <= 24 && !id.includes("/")) return id.slice(0, 24);
@@ -74,11 +114,64 @@ export function tenantId(): string {
   return `t${(h >>> 0).toString(36)}`;
 }
 
+/* --------------------------- saved connections --------------------------- */
+
+export type SavedConnection = { url: string; name: string };
+const CONN_LIST_KEY = "wc:connections";
+
+export function listConnections(): SavedConnection[] {
+  try {
+    const raw = JSON.parse(window.localStorage.getItem(CONN_LIST_KEY) ?? "[]") as unknown;
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .filter((c): c is SavedConnection => Boolean(c) && typeof c.url === "string" && typeof c.name === "string")
+      .slice(0, 20);
+  } catch {
+    return [];
+  }
+}
+
+function writeConnections(list: SavedConnection[]) {
+  try {
+    window.localStorage.setItem(CONN_LIST_KEY, JSON.stringify(list.slice(0, 20)));
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Adds the connection to the saved list if it is new (a default name is given). */
+export function saveConnection(url: string, name?: string): SavedConnection[] {
+  const list = listConnections();
+  if (!list.some((c) => c.url === url)) {
+    list.push({ url, name: (name ?? "").trim() || `連線 ${list.length + 1}` });
+    writeConnections(list);
+  }
+  return list;
+}
+
+export function renameConnection(url: string, name: string): SavedConnection[] {
+  const list = listConnections().map((c) => (c.url === url ? { ...c, name: name.slice(0, 24) } : c));
+  writeConnections(list);
+  return list;
+}
+
+export function removeConnection(url: string): SavedConnection[] {
+  const list = listConnections().filter((c) => c.url !== url);
+  writeConnections(list);
+  return list;
+}
+
 /* ------------------------------ host password ------------------------------ */
+
+// One password slot per connected sheet (kept only for this tab's session), so switching
+// between sheets never sends one sheet's password to another.
+function pwKey(url?: string): string {
+  return `${PW_KEY}:${url === undefined ? tenantId() : tenantIdOf(url)}`;
+}
 
 export function getHostPassword(): string {
   try {
-    return window.sessionStorage.getItem(PW_KEY) ?? "";
+    return window.sessionStorage.getItem(pwKey()) ?? "";
   } catch {
     return "";
   }
@@ -86,8 +179,8 @@ export function getHostPassword(): string {
 
 export function setHostPassword(pw: string) {
   try {
-    if (pw) window.sessionStorage.setItem(PW_KEY, pw);
-    else window.sessionStorage.removeItem(PW_KEY);
+    if (pw) window.sessionStorage.setItem(pwKey(), pw);
+    else window.sessionStorage.removeItem(pwKey());
   } catch {
     /* ignore */
   }
@@ -314,4 +407,74 @@ export async function fetchExportData(topicId: string): Promise<TopicData | null
   const res = await call({ action: "getExportData", password, topicId });
   if (!res.ok && res.reason === "bad_password") setHostPassword("");
   return res.ok ? (res.data as TopicData) : null;
+}
+
+
+/* ------------------------- overview (several sheets) ------------------------- */
+
+/** Everything the overview page needs about one sheet. Passwords are per sheet, kept for this tab only. */
+export function getPasswordFor(url: string): string {
+  try {
+    return window.sessionStorage.getItem(pwKey(url)) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+export function setPasswordFor(url: string, pw: string) {
+  try {
+    if (pw) window.sessionStorage.setItem(pwKey(url), pw);
+    else window.sessionStorage.removeItem(pwKey(url));
+  } catch {
+    /* ignore */
+  }
+}
+
+export async function unlockUrl(url: string, password: string): Promise<UnlockResult> {
+  const res = await call({ action: "verify", password }, 25000, url);
+  if (res.ok) {
+    setPasswordFor(url, password);
+    return "ok";
+  }
+  if (res.reason === "password_not_set") return "password_not_set";
+  if (res.reason === "network" || res.reason === "error") return "network";
+  return "bad_password";
+}
+
+export type OverviewInfo = {
+  config: RoomConfig | null;
+  /** topic id → number of messages (board) or distinct words */
+  counts: Record<string, number>;
+};
+
+/** Reads a sheet's settings and per-topic counts without changing this tab's own connection. */
+export async function fetchOverview(url: string): Promise<OverviewInfo | null> {
+  const cfg = await call({ action: "getConfig" }, 25000, url);
+  if (!cfg.ok) return null;
+  const config = (cfg.config as RoomConfig | null) ?? null;
+  let counts: Record<string, number> = {};
+  if (config) {
+    const sum = await call({ action: "getSummary", topicIds: config.topics.map((t) => t.id) }, 25000, url);
+    if (sum.ok) counts = sum.counts as Record<string, number>;
+  }
+  return { config, counts };
+}
+
+/** Changes the open/closed switches of one sheet (latest settings are read first, then written back). */
+export async function setSwitches(
+  url: string,
+  patch: Partial<Pick<RoomConfig, "submissionsClosed" | "inboxClosed" | "closeAt">>,
+): Promise<"ok" | "locked" | "error"> {
+  const password = getPasswordFor(url);
+  if (!password) return "locked";
+  const latest = await call({ action: "getConfig" }, 25000, url);
+  const config = latest.ok ? (latest.config as RoomConfig | null) : null;
+  if (!config) return "error";
+  const res = await call({ action: "setConfig", password, config: { ...config, ...patch } }, 25000, url);
+  if (res.ok) return "ok";
+  if (res.reason === "bad_password") {
+    setPasswordFor(url, "");
+    return "locked";
+  }
+  return "error";
 }

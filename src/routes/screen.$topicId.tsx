@@ -92,6 +92,12 @@ function ScreenRoute() {
   );
 }
 
+/** Saved shape mask, kept per connected sheet so two sheets' topics with the same number don't share one. */
+function maskKey(topicId: string): string {
+  const t = tenantId();
+  return t ? `wc:mask:${t}:${topicId}` : `wc:mask:${topicId}`;
+}
+
 function ScreenPage() {
   const { topicId: raw } = Route.useParams();
   const topicId = raw;
@@ -124,7 +130,7 @@ function ScreenPage() {
   // page being reloaded (e.g. when the rotation page switches between topics).
   const [mask, setMask] = useState<MaskSource>(() => {
     try {
-      const d = window.localStorage.getItem(`wc:mask:${topicId}`);
+      const d = window.localStorage.getItem(maskKey(topicId));
       return d ? { dataUrl: d } : null;
     } catch {
       return null;
@@ -154,8 +160,8 @@ function ScreenPage() {
   }, [paletteId, rotate]);
   useEffect(() => {
     try {
-      if (mask) window.localStorage.setItem(`wc:mask:${topicId}`, mask.dataUrl);
-      else window.localStorage.removeItem(`wc:mask:${topicId}`);
+      if (mask) window.localStorage.setItem(maskKey(topicId), mask.dataUrl);
+      else window.localStorage.removeItem(maskKey(topicId));
     } catch {
       /* mask too large to remember — still works for this session */
     }
@@ -218,7 +224,7 @@ function ScreenPage() {
   const palette = paletteById(paletteId);
   const topic = config.topics.find((t) => t.id === topicId);
   const topicName = topic?.name ?? `主題 ${topicId}`;
-  const viewKey = `wc:view:${config.room}:${topicId}`;
+  const viewKey = `wc:view:${tenantId()}:${config.room}:${topicId}`;
   // The host decides the family of styles; the screen may only switch within it.
   const allowed = allowedModes(topic);
   const mode: TopicMode = viewMode && allowed.includes(viewMode) ? viewMode : topicDefaultMode(topic);

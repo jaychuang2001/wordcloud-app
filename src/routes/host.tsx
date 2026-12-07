@@ -12,7 +12,12 @@ import {
   fetchRemoteData,
   fetchRemoteSummary,
   getScriptUrl,
+  listConnections,
   parseScriptUrl,
+  removeConnection,
+  renameConnection,
+  saveConnection,
+  type SavedConnection,
   replaceRemoteData,
   scriptParam,
   setScriptUrl,
@@ -127,6 +132,7 @@ function HostPage() {
   const [keyPassword, setKeyPassword] = useState("");
   const [keyPasswordError, setKeyPasswordError] = useState("");
   const [scriptUrl, setScriptUrlState] = useState("");
+  const [connections, setConnections] = useState<SavedConnection[]>([]);
   const [scriptInput, setScriptInput] = useState("");
   const [connNote, setConnNote] = useState("");
   const [connBusy, setConnBusy] = useState(false);
@@ -142,11 +148,14 @@ function HostPage() {
     const saved = getScriptUrl();
     setScriptUrlState(saved);
     setScriptInput(saved);
+    // Make sure the sheet this tab is on is in the saved list (so it can be named and switched back to).
+    setConnections(saved ? saveConnection(saved) : listConnections());
     // The mode is chosen anew each visit; only a reload we triggered ourselves (connect / disconnect) carries it over.
     try {
       const carried = window.sessionStorage.getItem("wc:nextChoice");
       window.sessionStorage.removeItem("wc:nextChoice");
       if (carried === "sync" || carried === "local") setChoice(carried);
+      else if (new URLSearchParams(window.location.search).has("s")) setChoice("sync"); // opened from the overview page
     } catch {
       /* ignore */
     }
@@ -281,7 +290,8 @@ function HostPage() {
     // If the sheet already holds settings and this computer has its own, ask which to keep.
     const remote = await fetchConfigFromUrl(parsed);
     const localIsDefault = JSON.stringify(config) === JSON.stringify(DEFAULT_CONFIG);
-    if (remote.ok && remote.config && !localIsDefault) {
+    // Already on another sheet: the settings on screen belong to that sheet, not to "this computer".
+    if (!scriptUrl && remote.ok && remote.config && !localIsDefault) {
       const useSheet = window.confirm(
         "這份試算表裡已經有活動設定，這台電腦也有自己的設定。\n\n按「確定」＝使用試算表裡的設定（這台目前的設定會被取代）。\n按「取消」＝保留這台電腦的設定（解鎖後會覆蓋試算表裡的設定）。",
       );
@@ -298,12 +308,22 @@ function HostPage() {
         /* ignore */
       }
     }
+    saveConnection(parsed);
+    switchTo(parsed, Boolean(scriptUrl));
+  }
+
+  /** Points this tab at another saved sheet and reloads, starting clean (no other sheet's settings carried over). */
+  function switchTo(url: string, clean: boolean) {
     try {
+      if (clean) {
+        window.localStorage.removeItem(PREFER_LOCAL_FLAG);
+        window.localStorage.removeItem("wc:config");
+      }
       window.sessionStorage.setItem("wc:nextChoice", "sync");
     } catch {
       /* ignore */
     }
-    setScriptUrl(parsed);
+    setScriptUrl(url);
     window.location.reload();
   }
 
@@ -462,6 +482,7 @@ function HostPage() {
             <h1 className="text-3xl font-black text-foreground">主辦方控制台</h1>
             <p className="mt-1 text-sm text-muted-foreground">
               設定主題（可自行新增或刪除），產生掃碼網址；每個主題可單獨投影，也可以輪播。
+              {scriptUrl ? `　目前連線：${connections.find((c) => c.url === scriptUrl)?.name ?? "你的試算表"}` : ""}
             </p>
           </div>
           <div className="flex items-center gap-2 rounded-full border border-border bg-card px-4 py-2 text-sm">
@@ -578,8 +599,61 @@ function HostPage() {
             ) : null}
           </div>
           <p className="mt-2 text-xs text-muted-foreground">
-            {connNote || (scriptUrl ? "✅ 已連線到你的試算表" : "尚未連線：目前設定與資料只存在這台電腦的瀏覽器。")}
+            {connNote ||
+              (scriptUrl
+                ? `✅ 這個分頁目前連線：${connections.find((c) => c.url === scriptUrl)?.name ?? "你的試算表"}`
+                : "尚未連線：目前設定與資料只存在這台電腦的瀏覽器。")}
           </p>
+          {connections.length > 0 ? (
+            <div className="mt-4 border-t border-border pt-4">
+              <h3 className="text-sm font-bold text-foreground">已儲存的連線</h3>
+              <p className="mt-1 text-xs text-muted-foreground">
+                可替每份試算表取名字，按「切換」讓這個分頁改管那一份。要同時管兩份，請另開一個分頁各自切換。
+              </p>
+              <a
+                href="/overview"
+                target="_blank"
+                rel="noreferrer"
+                className="mt-2 inline-block rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-foreground hover:bg-secondary"
+              >
+                開啟總覽頁（同時查看所有連線）
+              </a>
+              <ul className="mt-3 space-y-2">
+                {connections.map((c) => (
+                  <li key={c.url} className="flex flex-wrap items-center gap-2">
+                    <DraftInput
+                      value={c.name}
+                      transform={(v) => v.slice(0, 24)}
+                      onCommit={(name) => setConnections(renameConnection(c.url, name))}
+                      className="w-40 rounded-lg border border-input bg-background px-3 py-1.5 text-sm text-foreground outline-none focus:border-primary"
+                    />
+                    <span className="text-xs text-muted-foreground">…{c.url.replace(/\/exec$/, "").slice(-6)}</span>
+                    {c.url === scriptUrl ? (
+                      <span className="rounded-full bg-primary/15 px-3 py-1 text-xs font-bold text-primary">目前</span>
+                    ) : (
+                      <button
+                        onClick={() => switchTo(c.url, true)}
+                        className="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground"
+                      >
+                        切換
+                      </button>
+                    )}
+                    {c.url !== scriptUrl ? (
+                      <button
+                        onClick={() => {
+                          if (window.confirm(`要從清單移除「${c.name}」嗎？（試算表本身不會被刪除）`))
+                            setConnections(removeConnection(c.url));
+                        }}
+                        className="rounded-lg border border-border px-3 py-1.5 text-xs text-muted-foreground hover:bg-secondary"
+                      >
+                        移除
+                      </button>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
         </section>
 
         {scriptUrl && localItems.length > 0 ? (
