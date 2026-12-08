@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type InputHTMLAttributes } from "
 
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { QrPanel } from "@/components/QrPanel";
-import { PREFER_LOCAL_FLAG, useWordCloudConfig } from "@/hooks/use-wordcloud-config";
+import { preferLocalKey, useWordCloudConfig } from "@/hooks/use-wordcloud-config";
 import appsScriptCode from "../../apps-script/Code.gs?raw";
 import {
   fetchConfigFromUrl,
@@ -49,6 +49,7 @@ import {
   type TopicMode,
 } from "@/lib/wordcloud-core";
 import { downloadXlsx, formatTime } from "@/lib/xlsx-io";
+import { configStorageKey } from "@/lib/wordcloud-core";
 
 const MODE_LABELS: Record<TopicMode, string> = {
   cloud: "文字雲",
@@ -296,17 +297,26 @@ function HostPage() {
         "這份試算表裡已經有活動設定，這台電腦也有自己的設定。\n\n按「確定」＝使用試算表裡的設定（這台目前的設定會被取代）。\n按「取消」＝保留這台電腦的設定（解鎖後會覆蓋試算表裡的設定）。",
       );
       try {
-        if (useSheet) window.localStorage.removeItem(PREFER_LOCAL_FLAG);
-        else window.localStorage.setItem(PREFER_LOCAL_FLAG, "1");
+        if (useSheet) window.localStorage.removeItem(preferLocalKey(parsed));
+        else window.localStorage.setItem(preferLocalKey(parsed), "1");
       } catch {
         /* ignore */
       }
     } else {
       try {
-        window.localStorage.removeItem(PREFER_LOCAL_FLAG);
+        window.localStorage.removeItem(preferLocalKey(parsed));
       } catch {
         /* ignore */
       }
+    }
+    // First connection of a single-machine setup: this computer's settings become the new sheet's starting copy.
+    try {
+      if (!scriptUrl) {
+        const mine = window.localStorage.getItem(configStorageKey());
+        if (mine) window.localStorage.setItem(configStorageKey(parsed), mine);
+      }
+    } catch {
+      /* ignore */
     }
     saveConnection(parsed);
     switchTo(parsed, Boolean(scriptUrl));
@@ -315,10 +325,7 @@ function HostPage() {
   /** Points this tab at another saved sheet and reloads, starting clean (no other sheet's settings carried over). */
   function switchTo(url: string, clean: boolean) {
     try {
-      if (clean) {
-        window.localStorage.removeItem(PREFER_LOCAL_FLAG);
-        window.localStorage.removeItem("wc:config");
-      }
+      if (clean) window.localStorage.removeItem(preferLocalKey(url));
       window.sessionStorage.setItem("wc:nextChoice", "sync");
     } catch {
       /* ignore */
@@ -841,6 +848,21 @@ function HostPage() {
                         刪除
                       </button>
                     </div>
+
+                    <label className="mt-2.5 block text-sm font-medium text-muted-foreground">
+                      說明文字（選填，顯示在大螢幕主題的右側）
+                      <DraftInput
+                        value={topic.description ?? ""}
+                        transform={(v) => v.slice(0, 80)}
+                        placeholder="例如：請寫下一句對自己說的話"
+                        onCommit={(description) => {
+                          const topics = config.topics.slice();
+                          topics[i] = { ...topic, description };
+                          update({ ...config, topics });
+                        }}
+                        className="mt-1.5 w-full rounded-xl border border-input bg-background px-4 py-2.5 text-base text-foreground outline-none focus:border-primary"
+                      />
+                    </label>
 
                     <div className="mt-2.5 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                       <span>建議字數</span>

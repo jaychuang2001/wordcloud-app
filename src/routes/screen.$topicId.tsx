@@ -557,8 +557,18 @@ function ScreenPage() {
         {cloudMode === "board" ? <MessageBoard records={data.records} bottomInset={inboxLink ? 190 : 0} /> : null}
       </div>
 
-      <div ref={titleRef} className="pointer-events-none absolute left-8 top-6 text-projection-foreground">
-        <h1 className="text-4xl font-black drop-shadow-lg">{topicName}</h1>
+      <div
+        ref={titleRef}
+        className="pointer-events-none absolute left-8 top-6 max-w-[calc(100vw-260px)] text-projection-foreground"
+      >
+        <div className="flex items-center gap-5">
+          <h1 className="shrink-0 text-4xl font-black drop-shadow-lg">{topicName}</h1>
+          {topic?.description?.trim() ? (
+            <p className="max-w-[40vw] border-l-2 border-projection-muted/50 pl-5 text-xl font-medium leading-snug text-projection-foreground/90 drop-shadow">
+              {topic.description.trim()}
+            </p>
+          ) : null}
+        </div>
         <p className="mt-2 text-sm text-projection-muted">
           {isBoardTopic ? `${totalEntries} 則留言` : `${totalWords} 個詞彙 · ${totalEntries} 則投稿`} · {statusText}
         </p>

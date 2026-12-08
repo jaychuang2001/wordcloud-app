@@ -6,10 +6,18 @@ import {
   getScriptUrl,
   pushRemoteConfig,
   setHostPassword,
+  tenantId,
+  tenantIdOf,
   unlockHost,
   type UnlockResult,
 } from "@/lib/cloud";
-import { DEFAULT_CONFIG, loadConfig, saveConfig, type RoomConfig } from "@/lib/wordcloud-core";
+import {
+  configStorageKey,
+  DEFAULT_CONFIG,
+  loadConfig,
+  saveConfig,
+  type RoomConfig,
+} from "@/lib/wordcloud-core";
 
 /** "off" = no sheet connected (single-machine mode). */
 export type CloudState = "checking" | "on" | "off";
@@ -25,9 +33,15 @@ export type LinkState = "local" | "checking" | "synced" | "unreachable";
 /** Set when the host chose to keep this computer's settings instead of the sheet's. */
 export const PREFER_LOCAL_FLAG = "wc:preferLocalConfig";
 
+/** The flag is kept per sheet, so a choice made for one sheet never affects another. */
+export function preferLocalKey(url?: string): string {
+  const t = url === undefined ? tenantId() : tenantIdOf(url);
+  return `${PREFER_LOCAL_FLAG}:${t}`;
+}
+
 function preferLocal(): boolean {
   try {
-    return window.localStorage.getItem(PREFER_LOCAL_FLAG) === "1";
+    return window.localStorage.getItem(preferLocalKey()) === "1";
   } catch {
     return false;
   }
@@ -35,8 +49,8 @@ function preferLocal(): boolean {
 
 function setPreferLocal(on: boolean) {
   try {
-    if (on) window.localStorage.setItem(PREFER_LOCAL_FLAG, "1");
-    else window.localStorage.removeItem(PREFER_LOCAL_FLAG);
+    if (on) window.localStorage.setItem(preferLocalKey(), "1");
+    else window.localStorage.removeItem(preferLocalKey());
   } catch {
     /* ignore */
   }
@@ -125,7 +139,7 @@ export function useWordCloudConfig(options?: { pollMs?: number; onSaved?: () => 
       safety = window.setTimeout(() => setReady(true), 10000);
     }
     const onStorage = (e: StorageEvent) => {
-      if (e.key === "wc:config") {
+      if (e.key === configStorageKey()) {
         const next = loadConfig();
         configRef.current = next;
         setConfig(next);

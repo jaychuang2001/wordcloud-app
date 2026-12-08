@@ -1,6 +1,6 @@
 // Shared, browser-safe helpers for the live word cloud app.
 
-import { tenantId } from "./cloud";
+import { tenantId, tenantIdOf } from "./cloud";
 
 export type TopicId = string;
 export const MIN_TOPICS = 1;
@@ -20,6 +20,8 @@ export type TopicConfig = {
   enabled?: boolean;
   /** Message-board topics only: the sender may address a message to someone on the roster. */
   allowRecipient?: boolean;
+  /** Optional note shown on the big screen, to the right of the title. */
+  description?: string;
 };
 
 export function isTopicEnabled(topic: TopicConfig | undefined): boolean {
@@ -102,17 +104,20 @@ export const DEFAULT_CONFIG: RoomConfig = {
 
 const CONFIG_KEY = "wc:config";
 
-/** Per-sheet copy of the config, so tabs on different sheets don't show each other's topics. */
-function sheetConfigKey(): string {
-  const t = tenantId();
-  return t ? `${CONFIG_KEY}:${t}` : "";
+/**
+ * Where this tab keeps its config copy. A connected sheet has its own slot (so tabs on
+ * different sheets never see or save each other's topics); the plain key is only for
+ * single-machine mode.
+ */
+export function configStorageKey(url?: string): string {
+  const t = url === undefined ? tenantId() : tenantIdOf(url);
+  return t ? `${CONFIG_KEY}:${t}` : CONFIG_KEY;
 }
 
 export function loadConfig(): RoomConfig {
   if (typeof window === "undefined") return DEFAULT_CONFIG;
   try {
-    const sk = sheetConfigKey();
-    const raw = (sk && window.localStorage.getItem(sk)) || window.localStorage.getItem(CONFIG_KEY);
+    const raw = window.localStorage.getItem(configStorageKey());
     if (!raw) return DEFAULT_CONFIG;
     const parsed = JSON.parse(raw) as Partial<RoomConfig>;
     return {
@@ -138,10 +143,7 @@ export function loadConfig(): RoomConfig {
 
 export function saveConfig(config: RoomConfig) {
   if (typeof window === "undefined") return;
-  const json = JSON.stringify(config);
-  const sk = sheetConfigKey();
-  if (sk) window.localStorage.setItem(sk, json);
-  window.localStorage.setItem(CONFIG_KEY, json);
+  window.localStorage.setItem(configStorageKey(), JSON.stringify(config));
 }
 
 /* ------------------------------------------------------------------ */
