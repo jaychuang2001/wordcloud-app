@@ -37,6 +37,7 @@ import {
   isSubmissionClosed,
   isTopicEnabled,
   loadConfig,
+  maskStorageKey,
   joinUrl,
   joinUrlCloud,
   loadTopicData,
@@ -94,8 +95,7 @@ function ScreenRoute() {
 
 /** Saved shape mask, kept per connected sheet so two sheets' topics with the same number don't share one. */
 function maskKey(topicId: string): string {
-  const t = tenantId();
-  return t ? `wc:mask:${t}:${topicId}` : `wc:mask:${topicId}`;
+  return maskStorageKey(topicId);
 }
 
 function ScreenPage() {

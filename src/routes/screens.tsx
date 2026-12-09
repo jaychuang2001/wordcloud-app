@@ -112,7 +112,7 @@ function ScreensPage() {
                 href={`/screen/${t.id}?s=${encodeURIComponent(sp)}`}
                 className="block rounded-2xl border border-border bg-card p-5 transition hover:bg-secondary"
               >
-                <p className="text-xs tracking-widest text-muted-foreground">主題 {t.id}</p>
+                <p className="text-xs tracking-widest text-muted-foreground">主題 {(config?.topics.findIndex((x) => x.id === t.id) ?? 0) + 1}</p>
                 <p className="mt-1 text-xl font-bold text-foreground">{t.name}</p>
                 <p className="mt-1 text-sm text-muted-foreground">
                   預設樣式：{MODE_LABELS[topicDefaultMode(t)]}

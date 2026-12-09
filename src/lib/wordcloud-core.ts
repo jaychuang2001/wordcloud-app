@@ -253,6 +253,12 @@ export function mergeTopicData(a: TopicData, b: TopicData): TopicData {
   return { counts, records };
 }
 
+/** Where a topic's saved shape mask lives (per connected sheet). */
+export function maskStorageKey(topicId: TopicId, url?: string): string {
+  const t = url === undefined ? tenantId() : tenantIdOf(url);
+  return t ? `wc:mask:${t}:${topicId}` : `wc:mask:${topicId}`;
+}
+
 export function removeTopicData(room: string, topicId: TopicId) {
   if (typeof window === "undefined") return;
   try {

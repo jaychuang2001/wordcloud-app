@@ -54,6 +54,7 @@ function RotatePage() {
 
   const [selected, setSelected] = useState<string[] | null>(initial.selected);
   const [sec, setSec] = useState(initial.sec);
+  const [secDraft, setSecDraft] = useState<string | null>(null);
   const [skipEmpty, setSkipEmpty] = useState(initial.skipEmpty);
   const [started, setStarted] = useState(initial.go);
   const [paused, setPaused] = useState(false);
@@ -321,16 +322,27 @@ function RotatePage() {
                 <label className="flex flex-wrap items-center gap-2 text-sm text-foreground">
                   每個主題停留
                   <input
-                    type="number"
-                    min={5}
-                    max={300}
-                    value={sec}
-                    onChange={(e) =>
-                      setSec(Math.max(5, Math.min(300, Math.floor(Number(e.target.value) || DEFAULT_SECONDS))))
-                    }
+                    type="text"
+                    inputMode="numeric"
+                    value={secDraft ?? String(sec)}
+                    onChange={(e) => {
+                      // Let the person type freely (e.g. "1" on the way to "15"); the 5–300 limit is applied when they finish.
+                      const text = e.target.value.replace(/\D/g, "").slice(0, 3);
+                      setSecDraft(text);
+                      const n = Number(text);
+                      if (text && n >= 5 && n <= 300) setSec(n);
+                    }}
+                    onBlur={() => {
+                      const n = Number(secDraft ?? sec);
+                      setSec(Math.max(5, Math.min(300, Math.floor(n) || DEFAULT_SECONDS)));
+                      setSecDraft(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") e.currentTarget.blur();
+                    }}
                     className="w-20 rounded-lg border border-input bg-background px-2.5 py-1.5 outline-none focus:border-primary"
                   />
-                  秒
+                  秒（5～300）
                 </label>
                 <label className="mt-4 flex items-center gap-3 text-sm text-foreground">
                   <input

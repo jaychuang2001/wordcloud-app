@@ -375,9 +375,16 @@ function HostPage() {
   }
 
   function disconnectSheet() {
-    if (!window.confirm("要中斷與 Google 試算表的連線嗎？（試算表裡的資料不會被刪除）")) return;
+    if (!window.confirm("要中斷與 Google 試算表的連線嗎？\n試算表裡的資料與設定不會被刪除，之後可以從「已儲存的連線」切回；這台電腦會回到全新的單機設定。")) return;
     try {
       window.sessionStorage.setItem("wc:nextChoice", "local");
+    } catch {
+      /* ignore */
+    }
+    // Back to single-machine mode starts clean: the sheet's topics must not travel along and
+    // later be written into the next sheet. (Reconnecting the same sheet restores its own copy.)
+    try {
+      window.localStorage.removeItem(configStorageKey(""));
     } catch {
       /* ignore */
     }
@@ -408,7 +415,7 @@ function HostPage() {
     const id = nextTopicId(config.topics);
     const newTopic: TopicConfig = {
       id,
-      name: `主題 ${id}`,
+      name: `主題 ${config.topics.length + 1}`,
       maxLength: DEFAULT_TOPIC_MAX_LENGTH,
       mode: "cloud",
       enabled: false,
@@ -474,7 +481,12 @@ function HostPage() {
         }
       }
       removeTopicData(config.room, id);
-      update({ ...config, topics: config.topics.filter((t) => t.id !== id) });
+      // Numbers on screen and on the worksheet tabs follow the order; topics that still carry the
+      // automatic name 「主題 N」 are renamed to their new number. (Internal ids stay unchanged.)
+      const topics = config.topics
+        .filter((t) => t.id !== id)
+        .map((t, i) => (/^主題 \d+$/.test(t.name) ? { ...t, name: `主題 ${i + 1}` } : t));
+      update({ ...config, topics });
       setDeleteDialog(null);
     } finally {
       setDeleting(false);
@@ -810,7 +822,7 @@ function HostPage() {
                   <div key={topic.id} className="rounded-xl border border-border/60 p-3">
                     <div className="flex items-end gap-2">
                       <label className="block flex-1 text-sm font-medium text-muted-foreground">
-                        主題 {topic.id} 名稱
+                        主題 {i + 1} 名稱
                         <DraftInput
                           value={topic.name}
                           transform={(v) => v.slice(0, 20)}
@@ -1210,7 +1222,9 @@ function HostPage() {
             const screenHref = `${origin}/screen/${id}${sp ? `?s=${encodeURIComponent(sp)}` : ""}`;
             return (
               <div key={id} className="rounded-2xl border border-border bg-card p-5">
-                <p className="text-xs tracking-widest text-muted-foreground">主題 {id}</p>
+                <p className="text-xs tracking-widest text-muted-foreground">
+                  主題 {config.topics.findIndex((x) => x.id === id) + 1}
+                </p>
                 <h3 className="mt-1 text-xl font-bold text-foreground">{topic.name}</h3>
                 <p className="mt-1 text-sm text-muted-foreground">
                   {topicDefaultMode(topic) === "board"
