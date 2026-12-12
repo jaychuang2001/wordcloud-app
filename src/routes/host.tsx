@@ -825,7 +825,7 @@ function HostPage() {
                         主題 {i + 1} 名稱
                         <DraftInput
                           value={topic.name}
-                          transform={(v) => v.slice(0, 20)}
+                          transform={(v) => v.slice(0, 40)}
                           onCommit={(name) => {
                             const topics = config.topics.slice();
                             topics[i] = { ...topic, name };
